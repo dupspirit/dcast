@@ -1,0 +1,33 @@
+"""Lightweight Python data validation and conversion."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from dcast._core import ValidationError, cast, set_compiler, validate
+from dcast.spec import compile_spec
+
+set_compiler(compile_spec)
+
+
+class Caster:
+    """Pre-configured validator and caster."""
+
+    __slots__ = ("strict",)
+
+    def __init__(self, strict: bool = True) -> None:
+        self.strict = bool(strict)
+
+    def validate(self, value: object, target: Any, strict: bool | None = None) -> bool:
+        """Validate value against target using this Caster's default strictness."""
+        return validate(value, target, self.strict if strict is None else strict)
+
+    def cast(self, value: object, target: Any, strict: bool | None = None) -> Any:
+        """Cast value to target using this Caster's default strictness."""
+        return cast(value, target, self.strict if strict is None else strict)
+
+    def __repr__(self) -> str:
+        return f"Caster(strict={self.strict!r})"
+
+
+__all__ = ["Caster", "ValidationError", "validate", "cast"]

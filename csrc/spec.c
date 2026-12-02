@@ -1,0 +1,384 @@
+#include "spec.h"
+
+PyObject *DcastSpec_Type = NULL;
+PyObject *DcastValidationError = NULL;
+PyObject *DcastMappingABC = NULL;
+
+static PyObject *g_spec_cache = NULL;
+static PyObject *g_spec_compiler = NULL;
+
+static void
+spec_dealloc(PyObject *obj)
+{
+    DcastSpec *self = (DcastSpec *)obj;
+    switch (self->kind) {
+        case SPEC_LIST:
+            Py_XDECREF(self->data.list.item);
+            break;
+        case SPEC_DICT:
+            Py_XDECREF(self->data.dict.key);
+            Py_XDECREF(self->data.dict.value);
+            break;
+        case SPEC_UNION:
+            if (self->data.union_.items != NULL) {
+                for (Py_ssize_t i = 0; i < self->data.union_.count; i++) {
+                    Py_XDECREF(self->data.union_.items[i]);
+                }
+                PyMem_Free(self->data.union_.items);
+            }
+            break;
+        case SPEC_DATACLASS:
+            Py_XDECREF(self->data.dataclass.cls);
+            if (self->data.dataclass.fields != NULL) {
+                for (Py_ssize_t i = 0; i < self->data.dataclass.count; i++) {
+                    Py_XDECREF(self->data.dataclass.fields[i].name);
+                    Py_XDECREF(self->data.dataclass.fields[i].spec);
+                }
+                PyMem_Free(self->data.dataclass.fields);
+            }
+            break;
+        default:
+            break;
+    }
+
+    PyTypeObject *tp = Py_TYPE(obj);
+    freefunc free_fn = (freefunc)PyType_GetSlot(tp, Py_tp_free);
+    free_fn(obj);
+    Py_DECREF(tp);
+}
+
+static PyType_Slot spec_type_slots[] = {
+    {Py_tp_dealloc, spec_dealloc},
+    {0, NULL},
+};
+
+static PyType_Spec spec_type_spec = {
+    .name = "dcast._core.Spec",
+    .basicsize = sizeof(DcastSpec),
+    .itemsize = 0,
+    .flags = Py_TPFLAGS_DEFAULT,
+    .slots = spec_type_slots,
+};
+
+static DcastSpec *
+spec_alloc(SpecKind kind)
+{
+    PyTypeObject *tp = (PyTypeObject *)DcastSpec_Type;
+    allocfunc alloc_fn = (allocfunc)PyType_GetSlot(tp, Py_tp_alloc);
+    DcastSpec *spec = (DcastSpec *)alloc_fn(tp, 0);
+    if (spec == NULL) {
+        return NULL;
+    }
+    spec->kind = kind;
+    return spec;
+}
+
+static int
+is_spec_object(PyObject *obj)
+{
+    return PyObject_TypeCheck(obj, (PyTypeObject *)DcastSpec_Type);
+}
+
+int
+dcast_spec_init(PyObject *module)
+{
+    DcastSpec_Type = PyType_FromSpec(&spec_type_spec);
+    if (DcastSpec_Type == NULL) {
+        return -1;
+    }
+    if (PyModule_AddObject(module, "Spec", DcastSpec_Type) < 0) {
+        Py_CLEAR(DcastSpec_Type);
+        return -1;
+    }
+    Py_INCREF(DcastSpec_Type);
+
+    DcastValidationError = PyErr_NewException(
+        "dcast.ValidationError", PyExc_ValueError, NULL
+    );
+    if (DcastValidationError == NULL) {
+        return -1;
+    }
+    if (PyModule_AddObject(module, "ValidationError", DcastValidationError) < 0) {
+        Py_CLEAR(DcastValidationError);
+        return -1;
+    }
+    Py_INCREF(DcastValidationError);
+
+    g_spec_cache = PyDict_New();
+    if (g_spec_cache == NULL) {
+        return -1;
+    }
+
+    PyObject *abc_mod = PyImport_ImportModule("collections.abc");
+    if (abc_mod == NULL) {
+        return -1;
+    }
+    DcastMappingABC = PyObject_GetAttrString(abc_mod, "Mapping");
+    Py_DECREF(abc_mod);
+    if (DcastMappingABC == NULL) {
+        return -1;
+    }
+
+    /* Export SpecKind integer constants for spec.py. */
+    if (PyModule_AddIntConstant(module, "SPEC_ANY", SPEC_ANY) < 0 ||
+        PyModule_AddIntConstant(module, "SPEC_NONE", SPEC_NONE) < 0 ||
+        PyModule_AddIntConstant(module, "SPEC_BOOL", SPEC_BOOL) < 0 ||
+        PyModule_AddIntConstant(module, "SPEC_INT", SPEC_INT) < 0 ||
+        PyModule_AddIntConstant(module, "SPEC_FLOAT", SPEC_FLOAT) < 0 ||
+        PyModule_AddIntConstant(module, "SPEC_STR", SPEC_STR) < 0) {
+        return -1;
+    }
+
+    return 0;
+}
+
+PyObject *
+dcast_py_set_compiler(PyObject *self, PyObject *arg)
+{
+    (void)self;
+    if (!PyCallable_Check(arg)) {
+        PyErr_SetString(PyExc_TypeError, "compiler must be callable");
+        return NULL;
+    }
+    Py_XDECREF(g_spec_compiler);
+    Py_INCREF(arg);
+    g_spec_compiler = arg;
+    PyDict_Clear(g_spec_cache);
+    Py_RETURN_NONE;
+}
+
+PyObject *
+dcast_py_spec_primitive(PyObject *self, PyObject *arg)
+{
+    (void)self;
+    long kind = PyLong_AsLong(arg);
+    if (kind == -1 && PyErr_Occurred()) {
+        return NULL;
+    }
+    if (kind < SPEC_ANY || kind > SPEC_STR) {
+        PyErr_SetString(PyExc_ValueError, "invalid primitive spec kind");
+        return NULL;
+    }
+    return (PyObject *)spec_alloc((SpecKind)kind);
+}
+
+PyObject *
+dcast_py_spec_list(PyObject *self, PyObject *arg)
+{
+    (void)self;
+    if (!is_spec_object(arg)) {
+        PyErr_SetString(PyExc_TypeError, "list item must be a Spec");
+        return NULL;
+    }
+    DcastSpec *spec = spec_alloc(SPEC_LIST);
+    if (spec == NULL) {
+        return NULL;
+    }
+    Py_INCREF(arg);
+    spec->data.list.item = (DcastSpec *)arg;
+    return (PyObject *)spec;
+}
+
+PyObject *
+dcast_py_spec_dict(PyObject *self, PyObject *args)
+{
+    (void)self;
+    PyObject *key_obj = NULL;
+    PyObject *val_obj = NULL;
+    if (!PyArg_ParseTuple(args, "OO", &key_obj, &val_obj)) {
+        return NULL;
+    }
+    if (!is_spec_object(key_obj) || !is_spec_object(val_obj)) {
+        PyErr_SetString(PyExc_TypeError, "dict key and value must be Spec");
+        return NULL;
+    }
+    DcastSpec *spec = spec_alloc(SPEC_DICT);
+    if (spec == NULL) {
+        return NULL;
+    }
+    Py_INCREF(key_obj);
+    Py_INCREF(val_obj);
+    spec->data.dict.key = (DcastSpec *)key_obj;
+    spec->data.dict.value = (DcastSpec *)val_obj;
+    return (PyObject *)spec;
+}
+
+PyObject *
+dcast_py_spec_union(PyObject *self, PyObject *arg)
+{
+    (void)self;
+    if (!PyTuple_Check(arg)) {
+        PyErr_SetString(PyExc_TypeError, "union items must be a tuple of Spec");
+        return NULL;
+    }
+    Py_ssize_t count = PyTuple_Size(arg);
+    if (count <= 0) {
+        PyErr_SetString(PyExc_ValueError, "union must have at least one item");
+        return NULL;
+    }
+
+    DcastSpec **items = PyMem_Malloc((size_t)count * sizeof(DcastSpec *));
+    if (items == NULL) {
+        return PyErr_NoMemory();
+    }
+    for (Py_ssize_t i = 0; i < count; i++) {
+        PyObject *item = PyTuple_GetItem(arg, i);
+        if (!is_spec_object(item)) {
+            for (Py_ssize_t j = 0; j < i; j++) {
+                Py_DECREF(items[j]);
+            }
+            PyMem_Free(items);
+            PyErr_SetString(PyExc_TypeError, "union items must be Spec");
+            return NULL;
+        }
+        Py_INCREF(item);
+        items[i] = (DcastSpec *)item;
+    }
+
+    DcastSpec *spec = spec_alloc(SPEC_UNION);
+    if (spec == NULL) {
+        for (Py_ssize_t i = 0; i < count; i++) {
+            Py_DECREF(items[i]);
+        }
+        PyMem_Free(items);
+        return NULL;
+    }
+    spec->data.union_.items = items;
+    spec->data.union_.count = count;
+    return (PyObject *)spec;
+}
+
+PyObject *
+dcast_py_spec_dataclass_new(PyObject *self, PyObject *arg)
+{
+    (void)self;
+    if (!PyType_Check(arg)) {
+        PyErr_SetString(PyExc_TypeError, "dataclass target must be a type");
+        return NULL;
+    }
+    DcastSpec *spec = spec_alloc(SPEC_DATACLASS);
+    if (spec == NULL) {
+        return NULL;
+    }
+    Py_INCREF(arg);
+    spec->data.dataclass.cls = arg;
+    spec->data.dataclass.fields = NULL;
+    spec->data.dataclass.count = 0;
+    return (PyObject *)spec;
+}
+
+PyObject *
+dcast_py_spec_dataclass_set_fields(PyObject *self, PyObject *args)
+{
+    (void)self;
+    PyObject *spec_obj = NULL;
+    PyObject *fields_tuple = NULL;
+    if (!PyArg_ParseTuple(args, "OO", &spec_obj, &fields_tuple)) {
+        return NULL;
+    }
+    if (!is_spec_object(spec_obj) || ((DcastSpec *)spec_obj)->kind != SPEC_DATACLASS) {
+        PyErr_SetString(PyExc_TypeError, "first argument must be a dataclass Spec");
+        return NULL;
+    }
+    if (!PyTuple_Check(fields_tuple)) {
+        PyErr_SetString(PyExc_TypeError, "fields must be a tuple");
+        return NULL;
+    }
+
+    DcastSpec *spec = (DcastSpec *)spec_obj;
+    Py_ssize_t count = PyTuple_Size(fields_tuple);
+    DcastField *fields = NULL;
+    if (count > 0) {
+        fields = PyMem_Malloc((size_t)count * sizeof(DcastField));
+        if (fields == NULL) {
+            return PyErr_NoMemory();
+        }
+    }
+
+    for (Py_ssize_t i = 0; i < count; i++) {
+        PyObject *entry = PyTuple_GetItem(fields_tuple, i);
+        PyObject *name = NULL;
+        PyObject *field_spec = NULL;
+        int has_default = 0;
+        int kw_only = 0;
+        if (!PyTuple_Check(entry) ||
+            !PyArg_ParseTuple(entry, "OOpp", &name, &field_spec, &has_default, &kw_only) ||
+            !PyUnicode_Check(name) ||
+            !is_spec_object(field_spec)) {
+            if (!PyErr_Occurred()) {
+                PyErr_SetString(PyExc_TypeError,
+                                "field entry must be (str, Spec, bool, bool)");
+            }
+            for (Py_ssize_t j = 0; j < i; j++) {
+                Py_DECREF(fields[j].name);
+                Py_DECREF(fields[j].spec);
+            }
+            PyMem_Free(fields);
+            return NULL;
+        }
+        Py_INCREF(name);
+        Py_INCREF(field_spec);
+        fields[i].name = name;
+        fields[i].spec = (DcastSpec *)field_spec;
+        fields[i].has_default = has_default;
+        fields[i].kw_only = kw_only;
+    }
+
+    if (spec->data.dataclass.fields != NULL) {
+        for (Py_ssize_t i = 0; i < spec->data.dataclass.count; i++) {
+            Py_DECREF(spec->data.dataclass.fields[i].name);
+            Py_DECREF(spec->data.dataclass.fields[i].spec);
+        }
+        PyMem_Free(spec->data.dataclass.fields);
+    }
+    spec->data.dataclass.fields = fields;
+    spec->data.dataclass.count = count;
+    Py_RETURN_NONE;
+}
+
+DcastSpec *
+dcast_resolve_spec(PyObject *target)
+{
+    if (is_spec_object(target)) {
+        Py_INCREF(target);
+        return (DcastSpec *)target;
+    }
+
+    int hashable = 1;
+    PyObject *cached = PyDict_GetItemWithError(g_spec_cache, target);
+    if (cached != NULL) {
+        Py_INCREF(cached);
+        return (DcastSpec *)cached;
+    }
+    if (PyErr_Occurred()) {
+        if (PyErr_ExceptionMatches(PyExc_TypeError)) {
+            PyErr_Clear();
+            hashable = 0;
+        } else {
+            return NULL;
+        }
+    }
+
+    if (g_spec_compiler == NULL) {
+        PyErr_SetString(PyExc_RuntimeError, "dcast spec compiler not initialized");
+        return NULL;
+    }
+
+    PyObject *compiled = PyObject_CallFunctionObjArgs(g_spec_compiler, target, NULL);
+    if (compiled == NULL) {
+        return NULL;
+    }
+    if (!is_spec_object(compiled)) {
+        Py_DECREF(compiled);
+        PyErr_SetString(PyExc_TypeError, "spec compiler must return a Spec");
+        return NULL;
+    }
+
+    if (hashable) {
+        if (PyDict_SetItem(g_spec_cache, target, compiled) < 0) {
+            Py_DECREF(compiled);
+            return NULL;
+        }
+    }
+    return (DcastSpec *)compiled;
+}

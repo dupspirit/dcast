@@ -1,0 +1,54 @@
+/* CPython abi3 module entrypoint for dcast._core. */
+#include <Python.h>
+
+#include "cast.h"
+#include "spec.h"
+#include "validate.h"
+
+static PyMethodDef dcast_methods[] = {
+    {"validate", (PyCFunction)dcast_py_validate, METH_VARARGS | METH_KEYWORDS,
+     "validate(value, target, strict=True)\n--\n\n"
+     "Return True if value matches target.\n\n"
+     "When strict is True, types must match exactly with no coercion."},
+    {"cast", (PyCFunction)dcast_py_cast, METH_VARARGS | METH_KEYWORDS,
+     "cast(value, target, strict=True)\n--\n\n"
+     "Cast value to target, raising ValidationError on mismatch.\n\n"
+     "When strict is True, types must match exactly with no coercion."},
+    {"set_compiler", dcast_py_set_compiler, METH_O,
+     "Register the Python spec compiler callable."},
+    {"spec_primitive", dcast_py_spec_primitive, METH_O,
+     "Create a primitive Spec."},
+    {"spec_list", dcast_py_spec_list, METH_O,
+     "Create a list Spec."},
+    {"spec_dict", dcast_py_spec_dict, METH_VARARGS,
+     "Create a dict Spec."},
+    {"spec_union", dcast_py_spec_union, METH_O,
+     "Create a union Spec."},
+    {"spec_dataclass_new", dcast_py_spec_dataclass_new, METH_O,
+     "Allocate an empty dataclass Spec."},
+    {"spec_dataclass_set_fields", dcast_py_spec_dataclass_set_fields, METH_VARARGS,
+     "Populate fields on a dataclass Spec."},
+    {NULL, NULL, 0, NULL},
+};
+
+static struct PyModuleDef dcast_module = {
+    PyModuleDef_HEAD_INIT,
+    .m_name = "dcast._core",
+    .m_doc = "C core for dcast.",
+    .m_size = -1,
+    .m_methods = dcast_methods,
+};
+
+PyMODINIT_FUNC
+PyInit__core(void)
+{
+    PyObject *module = PyModule_Create(&dcast_module);
+    if (module == NULL) {
+        return NULL;
+    }
+    if (dcast_spec_init(module) < 0) {
+        Py_DECREF(module);
+        return NULL;
+    }
+    return module;
+}
