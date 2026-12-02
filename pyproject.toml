@@ -29,6 +29,11 @@ dependencies = []
 [project.optional-dependencies]
 dev = ["pytest>=8"]
 
+[project.urls]
+Homepage = "https://github.com/dupspirit/dcast"
+Repository = "https://github.com/dupspirit/dcast"
+Issues = "https://github.com/dupspirit/dcast/issues"
+
 [tool.setuptools]
 package-dir = {"" = "src"}
 
