@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from dcast._core import ValidationError, cast, set_compiler, validate
+from dcast._core import ValidationError, datacast, set_compiler, validate
 from dcast.spec import compile_spec
 
 set_compiler(compile_spec)
@@ -24,7 +24,7 @@ class Caster:
         """Validate value against target using this Caster's default strictness."""
         return validate(value, target, self.strict if strict is None else strict)
 
-    def cast(
+    def datacast(
         self,
         value: object,
         target: Any,
@@ -35,11 +35,11 @@ class Caster:
         """Cast value to target using this Caster's default strictness."""
         resolved_strict = self.strict if strict is None else strict
         if default is _MISSING:
-            return cast(value, target, resolved_strict)
-        return cast(value, target, resolved_strict, default=default)
+            return datacast(value, target, resolved_strict)
+        return datacast(value, target, resolved_strict, default=default)
 
     def __repr__(self) -> str:
         return f"Caster(strict={self.strict!r})"
 
 
-__all__ = ["Caster", "ValidationError", "validate", "cast"]
+__all__ = ["Caster", "ValidationError", "validate", "datacast"]

@@ -24,7 +24,7 @@ pip install -e ".[dev]"
 
 ```python
 from dataclasses import dataclass, field
-from dcast import validate, cast, Caster
+from dcast import validate, datacast, Caster
 
 
 @dataclass
@@ -38,19 +38,19 @@ class User:
 validate({"name": "Alice", "age": 30}, User)          # True
 validate({"name": "Alice", "age": "30"}, User)        # False
 
-user = cast({"name": "Alice", "age": 30}, User)
+user = datacast({"name": "Alice", "age": 30}, User)
 # User(name='Alice', age=30, tags=[])
 
 # Reusable non-strict caster (avoids repeating strict=False)
 lax = Caster(strict=False)
-user = lax.cast({"name": "Alice", "age": "30"}, User)
+user = lax.datacast({"name": "Alice", "age": "30"}, User)
 # User(name='Alice', age=30, tags=[])
 
-user = lax.cast(["Bob", "25", ("dev",)], User)
+user = lax.datacast(["Bob", "25", ("dev",)], User)
 # User(name='Bob', age=25, tags=['dev'])
 
 # Invalid input raises ValidationError (subclass of ValueError)
-lax.cast({"name": "Alice", "age": "not-an-int"}, User, strict=False)
+lax.datacast({"name": "Alice", "age": "not-an-int"}, User, strict=False)
 ```
 
 ## Features
@@ -72,11 +72,9 @@ Return `True` if `value` matches `target`.
 
 ---
 
-### `dcast.cast(value, target, strict=True, *, default=...) -> T`
+### `dcast.datacast(value, target, strict=True, *, default=...) -> T`
 
 Cast `value` to `target`, constructing containers and `dataclass` instances as needed.
-
-*Call `dcast.cast(...)` via the module namespace to avoid shadowing `typing.cast`.*
 
 **Parameters**
 - `value` (`object`): Input value to cast.
@@ -98,11 +96,11 @@ Cast `value` to `target`, constructing containers and `dataclass` instances as n
 Reusable validator and caster with pre-configured defaults.
 
 **Parameters**
-- `strict` (`bool`, default `True`): Default strictness used by `.validate()` and `.cast()`.
+- `strict` (`bool`, default `True`): Default strictness used by `.validate()` and `.datacast()`.
 
 **Methods**
 - `validate(value, target, strict=None) -> bool`: Calls `dcast.validate` with `self.strict` unless `strict` is overridden.
-- `cast(value, target, strict=None, *, default=...) -> T`: Calls `dcast.cast` with `self.strict` unless `strict` is overridden.
+- `datacast(value, target, strict=None, *, default=...) -> T`: Calls `dcast.datacast` with `self.strict` unless `strict` is overridden.
 
 ## Supported Types & Coercion Rules
 

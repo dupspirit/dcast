@@ -7,7 +7,7 @@ ext_modules = [
             "csrc/module.c",
             "csrc/spec.c",
             "csrc/validate.c",
-            "csrc/cast.c",
+            "csrc/datacast.c",
         ],
         include_dirs=["csrc"],
         define_macros=[("Py_LIMITED_API", "0x030A0000")],

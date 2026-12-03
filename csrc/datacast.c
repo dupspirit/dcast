@@ -1,4 +1,4 @@
-#include "cast.h"
+#include "datacast.h"
 
 #include <math.h>
 #include <string.h>
@@ -238,7 +238,7 @@ cast_list(PyObject *value, const DcastSpec *spec, int strict)
             Py_DECREF(out);
             return NULL;
         }
-        PyObject *casted = dcast_cast_spec(item, item_spec, strict);
+        PyObject *casted = dcast_datacast_spec(item, item_spec, strict);
         if (casted == NULL) {
             Py_DECREF(out);
             return NULL;
@@ -268,12 +268,12 @@ cast_dict(PyObject *value, const DcastSpec *spec, int strict)
     PyObject *v = NULL;
     Py_ssize_t pos = 0;
     while (PyDict_Next(value, &pos, &k, &v)) {
-        PyObject *cast_k = dcast_cast_spec(k, key_spec, strict);
+        PyObject *cast_k = dcast_datacast_spec(k, key_spec, strict);
         if (cast_k == NULL) {
             Py_DECREF(out);
             return NULL;
         }
-        PyObject *cast_v = dcast_cast_spec(v, val_spec, strict);
+        PyObject *cast_v = dcast_datacast_spec(v, val_spec, strict);
         if (cast_v == NULL) {
             Py_DECREF(cast_k);
             Py_DECREF(out);
@@ -297,9 +297,9 @@ cast_union(PyObject *value, const DcastSpec *spec, int strict)
     Py_ssize_t count = spec->data.union_.count;
     DcastSpec **items = spec->data.union_.items;
 
-    /* Pass 1: try strict match first so e.g. cast(42, str | int, strict=False) -> 42. */
+    /* Pass 1: try strict match first so e.g. datacast(42, str | int, strict=False) -> 42. */
     for (Py_ssize_t i = 0; i < count; i++) {
-        PyObject *res = dcast_cast_spec(value, items[i], 1);
+        PyObject *res = dcast_datacast_spec(value, items[i], 1);
         if (res != NULL) {
             return res;
         }
@@ -312,7 +312,7 @@ cast_union(PyObject *value, const DcastSpec *spec, int strict)
     if (!strict) {
         /* Pass 2: try non-strict coercion in declared order. */
         for (Py_ssize_t i = 0; i < count; i++) {
-            PyObject *res = dcast_cast_spec(value, items[i], 0);
+            PyObject *res = dcast_datacast_spec(value, items[i], 0);
             if (res != NULL) {
                 return res;
             }
@@ -367,7 +367,7 @@ cast_dataclass(PyObject *value, const DcastSpec *spec, int strict)
                 }
                 return NULL;
             }
-            PyObject *casted = dcast_cast_spec(attr, fields[i].spec, strict);
+            PyObject *casted = dcast_datacast_spec(attr, fields[i].spec, strict);
             if (casted == NULL) {
                 Py_DECREF(attr);
                 Py_DECREF(kwargs);
@@ -414,7 +414,7 @@ cast_dataclass(PyObject *value, const DcastSpec *spec, int strict)
                 }
                 continue;
             }
-            PyObject *casted = dcast_cast_spec(item, fields[i].spec, strict);
+            PyObject *casted = dcast_datacast_spec(item, fields[i].spec, strict);
             if (casted == NULL) {
                 Py_DECREF(kwargs);
                 return NULL;
@@ -456,7 +456,7 @@ cast_dataclass(PyObject *value, const DcastSpec *spec, int strict)
                 Py_DECREF(kwargs);
                 return NULL;
             }
-            PyObject *casted = dcast_cast_spec(item, fields[i].spec, strict);
+            PyObject *casted = dcast_datacast_spec(item, fields[i].spec, strict);
             Py_DECREF(item);
             if (casted == NULL) {
                 Py_DECREF(kwargs);
@@ -499,7 +499,7 @@ cast_dataclass(PyObject *value, const DcastSpec *spec, int strict)
                     Py_DECREF(kwargs);
                     return NULL;
                 }
-                PyObject *casted = dcast_cast_spec(item, fields[i].spec, strict);
+                PyObject *casted = dcast_datacast_spec(item, fields[i].spec, strict);
                 if (casted == NULL) {
                     Py_DECREF(kwargs);
                     return NULL;
@@ -535,7 +535,7 @@ cast_dataclass(PyObject *value, const DcastSpec *spec, int strict)
 }
 
 PyObject *
-dcast_cast_spec(PyObject *value, const DcastSpec *spec, int strict)
+dcast_datacast_spec(PyObject *value, const DcastSpec *spec, int strict)
 {
     if (Py_EnterRecursiveCall(" while casting value")) {
         return NULL;
@@ -586,7 +586,7 @@ dcast_cast_spec(PyObject *value, const DcastSpec *spec, int strict)
 }
 
 PyObject *
-dcast_py_cast(PyObject *self, PyObject *args, PyObject *kwargs)
+dcast_py_datacast(PyObject *self, PyObject *args, PyObject *kwargs)
 {
     (void)self;
     static char *kwlist[] = {"value", "target", "strict", "default", NULL};
@@ -596,7 +596,7 @@ dcast_py_cast(PyObject *self, PyObject *args, PyObject *kwargs)
     PyObject *default_val = NULL;
 
     if (!PyArg_ParseTupleAndKeywords(
-            args, kwargs, "OO|p$O:cast", kwlist,
+            args, kwargs, "OO|p$O:datacast", kwlist,
             &value, &target, &strict, &default_val)) {
         return NULL;
     }
@@ -606,7 +606,7 @@ dcast_py_cast(PyObject *self, PyObject *args, PyObject *kwargs)
         return NULL;
     }
 
-    PyObject *result = dcast_cast_spec(value, spec, strict);
+    PyObject *result = dcast_datacast_spec(value, spec, strict);
     Py_DECREF(spec);
     if (result == NULL && default_val != NULL &&
         PyErr_ExceptionMatches(DcastValidationError)) {
