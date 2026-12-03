@@ -72,7 +72,7 @@ Return `True` if `value` matches `target`.
 
 ---
 
-### `dcast.cast(value, target, strict=True) -> T`
+### `dcast.cast(value, target, strict=True, *, default=...) -> T`
 
 Cast `value` to `target`, constructing containers and `dataclass` instances as needed.
 
@@ -82,12 +82,13 @@ Cast `value` to `target`, constructing containers and `dataclass` instances as n
 - `value` (`object`): Input value to cast.
 - `target` (`type[T] | Any`): Target type annotation or `dataclass`.
 - `strict` (`bool`, default `True`): Require exact types with no coercion.
+- `default` (`D`, optional, keyword-only): Value to return instead of raising `ValidationError` when casting fails.
 
 **Returns**
-- `T`: The validated or coerced instance of `target`.
+- `T` (or `D` if casting fails and `default` is provided): The validated or coerced instance of `target`.
 
 **Raises**
-- `dcast.ValidationError`: If `value` cannot be cast to `target`.
+- `dcast.ValidationError`: If `value` cannot be cast to `target` and `default` is not provided.
 - `TypeError`: If `target` is not a supported type.
 
 ---
@@ -101,7 +102,7 @@ Reusable validator and caster with pre-configured defaults.
 
 **Methods**
 - `validate(value, target, strict=None) -> bool`: Calls `dcast.validate` with `self.strict` unless `strict` is overridden.
-- `cast(value, target, strict=None) -> T`: Calls `dcast.cast` with `self.strict` unless `strict` is overridden.
+- `cast(value, target, strict=None, *, default=...) -> T`: Calls `dcast.cast` with `self.strict` unless `strict` is overridden.
 
 ## Supported Types & Coercion Rules
 
@@ -112,7 +113,7 @@ Reusable validator and caster with pre-configured defaults.
 | `bool` | `bool` only | `bool`, `0`/`1`, `"true"`/`"false"`/`"1"`/`"0"` |
 | `int` | `int` (excludes `bool`) | `int`, `bool`, whole `float` (`3.0`), integer `str` |
 | `float` | `float` only | `float`, `int` (excludes `bool`), numeric `str` |
-| `str` | `str` only | `str`, `int`, `float`, `bool` |
+| `str` | `str` only | `str`, `int`, `float`, `bool`, UTF-8 `bytes`/`bytearray` |
 | `list` / `list[T]` | `list` with matching items | `list` or `tuple` with castable items |
 | `dict` / `dict[K, V]` | `dict` with matching entries | `dict` with castable entries |
 | `Union` / `Optional` / `\|` | First matching branch | Strict pass first, then non-strict pass |

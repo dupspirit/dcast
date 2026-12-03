@@ -1,6 +1,7 @@
 from typing import Any, TypeVar, overload
 
 T = TypeVar("T")
+D = TypeVar("D")
 
 
 class ValidationError(ValueError): ...
@@ -22,7 +23,11 @@ def cast(value: object, target: type[T], strict: bool = True) -> T:
     """
     ...
 @overload
+def cast(value: object, target: type[T], strict: bool = True, *, default: D) -> T | D: ...
+@overload
 def cast(value: object, target: Any, strict: bool = True) -> Any: ...
+@overload
+def cast(value: object, target: Any, strict: bool = True, *, default: Any) -> Any: ...
 
 
 class Caster:
@@ -35,4 +40,12 @@ class Caster:
     @overload
     def cast(self, value: object, target: type[T], strict: bool | None = None) -> T: ...
     @overload
+    def cast(
+        self, value: object, target: type[T], strict: bool | None = None, *, default: D
+    ) -> T | D: ...
+    @overload
     def cast(self, value: object, target: Any, strict: bool | None = None) -> Any: ...
+    @overload
+    def cast(
+        self, value: object, target: Any, strict: bool | None = None, *, default: Any
+    ) -> Any: ...

@@ -79,6 +79,12 @@ def test_primitives_non_strict():
 
     assert dcast.validate(123, str, strict=False) is True
     assert dcast.validate(3.5, str, strict=False) is True
+    assert dcast.validate(b"hello", str, strict=False) is True
+    assert dcast.validate(bytearray(b"caf\xc3\xa9"), str, strict=False) is True
+    assert dcast.validate(b"\xff\xfe", str, strict=False) is False
+    assert dcast.validate(bytearray(b"\xff"), str, strict=False) is False
+    assert dcast.validate(b"hello", str) is False
+    assert dcast.validate(bytearray(b"hello"), str) is False
     assert dcast.validate(None, str, strict=False) is False
     assert dcast.validate([1, 2], str, strict=False) is False
 

@@ -11,8 +11,8 @@ static PyMethodDef dcast_methods[] = {
      "Return True if value matches target.\n\n"
      "When strict is True, types must match exactly with no coercion."},
     {"cast", (PyCFunction)dcast_py_cast, METH_VARARGS | METH_KEYWORDS,
-     "cast(value, target, strict=True)\n--\n\n"
-     "Cast value to target, raising ValidationError on mismatch.\n\n"
+     "cast(value, target, strict=True, *, default=...)\n--\n\n"
+     "Cast value to target, raising ValidationError on mismatch unless default is provided.\n\n"
      "When strict is True, types must match exactly with no coercion."},
     {"set_compiler", dcast_py_set_compiler, METH_O,
      "Register the Python spec compiler callable."},

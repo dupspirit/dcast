@@ -9,6 +9,8 @@ from dcast.spec import compile_spec
 
 set_compiler(compile_spec)
 
+_MISSING = object()
+
 
 class Caster:
     """Pre-configured validator and caster."""
@@ -22,9 +24,19 @@ class Caster:
         """Validate value against target using this Caster's default strictness."""
         return validate(value, target, self.strict if strict is None else strict)
 
-    def cast(self, value: object, target: Any, strict: bool | None = None) -> Any:
+    def cast(
+        self,
+        value: object,
+        target: Any,
+        strict: bool | None = None,
+        *,
+        default: Any = _MISSING,
+    ) -> Any:
         """Cast value to target using this Caster's default strictness."""
-        return cast(value, target, self.strict if strict is None else strict)
+        resolved_strict = self.strict if strict is None else strict
+        if default is _MISSING:
+            return cast(value, target, resolved_strict)
+        return cast(value, target, resolved_strict, default=default)
 
     def __repr__(self) -> str:
         return f"Caster(strict={self.strict!r})"

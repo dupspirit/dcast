@@ -155,6 +155,37 @@ validate_str(PyObject *value, int strict)
     if (PyLong_Check(value) || PyFloat_Check(value)) {
         return 1;
     }
+    if (PyBytes_Check(value)) {
+        char *buf = NULL;
+        Py_ssize_t len = 0;
+        if (PyBytes_AsStringAndSize(value, &buf, &len) < 0) {
+            return -1;
+        }
+        PyObject *decoded = PyUnicode_DecodeUTF8(buf, len, "strict");
+        if (decoded != NULL) {
+            Py_DECREF(decoded);
+            return 1;
+        }
+        if (PyErr_ExceptionMatches(PyExc_UnicodeDecodeError)) {
+            PyErr_Clear();
+            return 0;
+        }
+        return -1;
+    }
+    if (PyByteArray_Check(value)) {
+        const char *buf = PyByteArray_AsString(value);
+        Py_ssize_t len = PyByteArray_Size(value);
+        PyObject *decoded = PyUnicode_DecodeUTF8(buf, len, "strict");
+        if (decoded != NULL) {
+            Py_DECREF(decoded);
+            return 1;
+        }
+        if (PyErr_ExceptionMatches(PyExc_UnicodeDecodeError)) {
+            PyErr_Clear();
+            return 0;
+        }
+        return -1;
+    }
     return 0;
 }
 

@@ -71,8 +71,33 @@ def test_primitives_non_strict():
         dcast.cast(True, float, strict=False)
 
     assert dcast.cast(123, str, strict=False) == "123"
+    assert dcast.cast(b"hello", str, strict=False) == "hello"
+    assert dcast.cast(bytearray(b"caf\xc3\xa9"), str, strict=False) == "café"
+    with pytest.raises(dcast.ValidationError):
+        dcast.cast(b"\xff\xfe", str, strict=False)
+    with pytest.raises(dcast.ValidationError):
+        dcast.cast(bytearray(b"\xff"), str, strict=False)
+    with pytest.raises(dcast.ValidationError):
+        dcast.cast(b"hello", str)
     with pytest.raises(dcast.ValidationError):
         dcast.cast(None, str, strict=False)
+
+
+def test_cast_default():
+    assert dcast.cast("abc", int, default=0) == 0
+    assert dcast.cast("abc", int, strict=False, default=None) is None
+    assert dcast.cast(42, int, default=0) == 42
+    assert dcast.cast("42", int, strict=False, default=0) == 42
+    assert dcast.cast(None, str, strict=False, default="fallback") == "fallback"
+    assert dcast.cast({"y": 2}, Point, default=None) is None
+
+    # default must be keyword-only
+    with pytest.raises(TypeError):
+        dcast.cast("abc", int, False, 0)  # type: ignore[misc]
+
+    # Invalid target still raises TypeError even when default is provided
+    with pytest.raises(TypeError):
+        dcast.cast(1, set[int], default=None)
 
 
 def test_containers_and_unions():
@@ -157,3 +182,11 @@ def test_caster():
     assert strict_caster.strict is True
     assert strict_caster.validate("42", int) is False
     assert strict_caster.cast("42", int, strict=False) == 42
+
+    # default support on Caster.cast
+    assert lax.cast("nope", int, default=-1) == -1
+    assert lax.cast("nope", int, default=None) is None
+    assert lax.cast("42", int, strict=True, default=0) == 0
+    assert strict_caster.cast("42", int, default=None) is None
+    with pytest.raises(TypeError):
+        lax.cast(1, set[int], default=None)

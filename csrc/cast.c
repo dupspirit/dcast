@@ -180,6 +180,37 @@ cast_str(PyObject *value, int strict)
     if (PyLong_Check(value) || PyFloat_Check(value)) {
         return PyObject_Str(value);
     }
+    if (PyBytes_Check(value)) {
+        char *buf = NULL;
+        Py_ssize_t len = 0;
+        if (PyBytes_AsStringAndSize(value, &buf, &len) < 0) {
+            return NULL;
+        }
+        PyObject *decoded = PyUnicode_DecodeUTF8(buf, len, "strict");
+        if (decoded != NULL) {
+            return decoded;
+        }
+        if (PyErr_ExceptionMatches(PyExc_UnicodeDecodeError)) {
+            PyErr_Clear();
+            set_validation_error("str", value);
+            return NULL;
+        }
+        return NULL;
+    }
+    if (PyByteArray_Check(value)) {
+        const char *buf = PyByteArray_AsString(value);
+        Py_ssize_t len = PyByteArray_Size(value);
+        PyObject *decoded = PyUnicode_DecodeUTF8(buf, len, "strict");
+        if (decoded != NULL) {
+            return decoded;
+        }
+        if (PyErr_ExceptionMatches(PyExc_UnicodeDecodeError)) {
+            PyErr_Clear();
+            set_validation_error("str", value);
+            return NULL;
+        }
+        return NULL;
+    }
     set_validation_error("str", value);
     return NULL;
 }
@@ -558,13 +589,15 @@ PyObject *
 dcast_py_cast(PyObject *self, PyObject *args, PyObject *kwargs)
 {
     (void)self;
-    static char *kwlist[] = {"value", "target", "strict", NULL};
+    static char *kwlist[] = {"value", "target", "strict", "default", NULL};
     PyObject *value = NULL;
     PyObject *target = NULL;
     int strict = 1;
+    PyObject *default_val = NULL;
 
     if (!PyArg_ParseTupleAndKeywords(
-            args, kwargs, "OO|p:cast", kwlist, &value, &target, &strict)) {
+            args, kwargs, "OO|p$O:cast", kwlist,
+            &value, &target, &strict, &default_val)) {
         return NULL;
     }
 
@@ -575,5 +608,11 @@ dcast_py_cast(PyObject *self, PyObject *args, PyObject *kwargs)
 
     PyObject *result = dcast_cast_spec(value, spec, strict);
     Py_DECREF(spec);
+    if (result == NULL && default_val != NULL &&
+        PyErr_ExceptionMatches(DcastValidationError)) {
+        PyErr_Clear();
+        Py_INCREF(default_val);
+        return default_val;
+    }
     return result;
 }
