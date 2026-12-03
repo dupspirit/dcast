@@ -323,7 +323,7 @@ dcast_py_validate(PyObject *self, PyObject *args, PyObject *kwargs)
     int strict = 1;
 
     if (!PyArg_ParseTupleAndKeywords(
-            args, kwargs, "OO|p:validate", kwlist, &value, &target, &strict)) {
+            args, kwargs, "OO|$p:validate", kwlist, &value, &target, &strict)) {
         return NULL;
     }
 

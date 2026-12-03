@@ -629,7 +629,7 @@ dcast_py_datacast(PyObject *self, PyObject *args, PyObject *kwargs)
     PyObject *default_val = NULL;
 
     if (!PyArg_ParseTupleAndKeywords(
-            args, kwargs, "OO|p$O:datacast", kwlist,
+            args, kwargs, "OO|$pO:datacast", kwlist,
             &value, &target, &strict, &default_val)) {
         return NULL;
     }

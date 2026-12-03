@@ -58,14 +58,14 @@ lax.datacast({"name": "Alice", "age": "not-an-int"}, User, strict=False)
 
 ## Features
 
-### `validate(value, target, strict=True) -> bool`
+### `validate(value, target, *, strict=True) -> bool`
 
 Return `True` if `value` matches `target`.
 
 **Parameters**
 - `value` (`object`): Input value to check.
 - `target` (`Any`): Target type annotation or `dataclass`.
-- `strict` (`bool`, default `True`): Require exact types with no coercion.
+- `strict` (`bool`, default `True`, keyword-only): Require exact types with no coercion.
 
 **Returns**
 - `bool`: `True` if `value` is valid for `target`, otherwise `False`.
@@ -73,14 +73,14 @@ Return `True` if `value` matches `target`.
 **Raises**
 - `TypeError`: If `target` is not a supported type.
 
-### `datacast(value, target, strict=True, *, default=...) -> T`
+### `datacast(value, target, *, strict=True, default=...) -> T`
 
 Cast `value` to `target`, constructing containers and `dataclass` instances as needed.
 
 **Parameters**
 - `value` (`object`): Input value to cast.
 - `target` (`type[T] | Any`): Target type annotation or `dataclass`.
-- `strict` (`bool`, default `True`): Require exact types with no coercion.
+- `strict` (`bool`, default `True`, keyword-only): Require exact types with no coercion.
 - `default` (`D`, optional, keyword-only): Value to return instead of raising `ValidationError` when casting fails.
 
 **Returns**
@@ -90,16 +90,16 @@ Cast `value` to `target`, constructing containers and `dataclass` instances as n
 - `dcast.ValidationError`: If `value` cannot be cast to `target` and `default` is not provided.
 - `TypeError`: If `target` is not a supported type.
 
-### `Caster(strict=True)`
+### `Caster(*, strict=True)`
 
 Reusable validator and caster with pre-configured defaults.
 
 **Parameters**
-- `strict` (`bool`, default `True`): Default strictness used by `.validate()` and `.datacast()`.
+- `strict` (`bool`, default `True`, keyword-only): Default strictness used by `.validate()` and `.datacast()`.
 
 **Methods**
-- `validate(value, target, strict=None) -> bool`: Calls `dcast.validate` with `self.strict` unless `strict` is overridden.
-- `datacast(value, target, strict=None, *, default=...) -> T`: Calls `dcast.datacast` with `self.strict` unless `strict` is overridden.
+- `validate(value, target, *, strict=None) -> bool`: Calls `dcast.validate` with `self.strict` unless `strict` is overridden.
+- `datacast(value, target, *, strict=None, default=...) -> T`: Calls `dcast.datacast` with `self.strict` unless `strict` is overridden.
 
 ## Supported Types & Coercion Rules
 

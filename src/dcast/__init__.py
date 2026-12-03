@@ -17,26 +17,26 @@ class Caster:
 
     __slots__ = ("strict",)
 
-    def __init__(self, strict: bool = True) -> None:
+    def __init__(self, *, strict: bool = True) -> None:
         self.strict = bool(strict)
 
-    def validate(self, value: object, target: Any, strict: bool | None = None) -> bool:
+    def validate(self, value: object, target: Any, *, strict: bool | None = None) -> bool:
         """Validate value against target using this Caster's default strictness."""
-        return validate(value, target, self.strict if strict is None else strict)
+        return validate(value, target, strict=self.strict if strict is None else strict)
 
     def datacast(
         self,
         value: object,
         target: Any,
-        strict: bool | None = None,
         *,
+        strict: bool | None = None,
         default: Any = _MISSING,
     ) -> Any:
         """Cast value to target using this Caster's default strictness."""
         resolved_strict = self.strict if strict is None else strict
         if default is _MISSING:
-            return datacast(value, target, resolved_strict)
-        return datacast(value, target, resolved_strict, default=default)
+            return datacast(value, target, strict=resolved_strict)
+        return datacast(value, target, strict=resolved_strict, default=default)
 
     def __repr__(self) -> str:
         return f"Caster(strict={self.strict!r})"

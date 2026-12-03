@@ -7,11 +7,11 @@
 
 static PyMethodDef dcast_methods[] = {
     {"validate", (PyCFunction)dcast_py_validate, METH_VARARGS | METH_KEYWORDS,
-     "validate(value, target, strict=True)\n--\n\n"
+     "validate(value, target, *, strict=True)\n--\n\n"
      "Return True if value matches target.\n\n"
      "When strict is True, types must match exactly with no coercion."},
     {"datacast", (PyCFunction)dcast_py_datacast, METH_VARARGS | METH_KEYWORDS,
-     "datacast(value, target, strict=True, *, default=...)\n--\n\n"
+     "datacast(value, target, *, strict=True, default=...)\n--\n\n"
      "Cast value to target, raising ValidationError on mismatch unless default is provided.\n\n"
      "When strict is True, types must match exactly with no coercion."},
     {"set_compiler", dcast_py_set_compiler, METH_O,

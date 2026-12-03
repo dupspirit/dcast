@@ -185,6 +185,11 @@ def test_unsupported_target():
         dcast.validate(1, range)
 
 
+def test_strict_is_keyword_only():
+    with pytest.raises(TypeError):
+        dcast.validate("1", int, False)  # type: ignore[misc]
+
+
 def test_dataclass_mapping_and_instance():
     assert dcast.validate({"x": 1, "y": 2}, Point) is True
     assert dcast.validate({"x": 1}, Point) is True

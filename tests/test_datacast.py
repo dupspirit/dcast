@@ -260,3 +260,13 @@ def test_caster():
     assert strict_caster.datacast("42", int, default=None) is None
     with pytest.raises(TypeError):
         lax.datacast(1, range, default=None)
+
+    # strict is keyword-only everywhere
+    with pytest.raises(TypeError):
+        dcast.datacast("42", int, False)  # type: ignore[misc]
+    with pytest.raises(TypeError):
+        dcast.Caster(False)  # type: ignore[misc]
+    with pytest.raises(TypeError):
+        lax.validate("42", int, True)  # type: ignore[misc]
+    with pytest.raises(TypeError):
+        lax.datacast("42", int, True)  # type: ignore[misc]
