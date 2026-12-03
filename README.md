@@ -1,8 +1,11 @@
-# dcast
+`dcast` is a Lightweight Python data validation and casting library built as a CPython (`abi3`) C extension with zero external dependencies. `dcast` focuses on validating and casting native Python types—with first-class support for `dataclass`.
 
-A Lightweight Python data validation and casting library built as a CPython (`abi3`) C extension with zero external dependencies.
+**Key Goals**
 
-When full-featured frameworks like `pydantic` are heavier than needed, `dcast` focuses on validating and casting native Python types—with first-class support for `dataclass`.
+- **Fast**: Type annotations are compiled once in Python and executed in C (`Py_LIMITED_API` / `abi3`).
+- **Zero dependencies**: Relies only on the Python standard library.
+- **Native Python first**: Built around standard Python types and `dataclass`.
+- **Simple & predictable**: Minimal surface area with clear strict vs. non-strict behavior.
 
 *Built with assistance from GitHub Copilot and Gemini.*
 
@@ -55,7 +58,7 @@ lax.datacast({"name": "Alice", "age": "not-an-int"}, User, strict=False)
 
 ## Features
 
-### `dcast.validate(value, target, strict=True) -> bool`
+### `validate(value, target, strict=True) -> bool`
 
 Return `True` if `value` matches `target`.
 
@@ -70,9 +73,7 @@ Return `True` if `value` matches `target`.
 **Raises**
 - `TypeError`: If `target` is not a supported type.
 
----
-
-### `dcast.datacast(value, target, strict=True, *, default=...) -> T`
+### `datacast(value, target, strict=True, *, default=...) -> T`
 
 Cast `value` to `target`, constructing containers and `dataclass` instances as needed.
 
@@ -89,9 +90,7 @@ Cast `value` to `target`, constructing containers and `dataclass` instances as n
 - `dcast.ValidationError`: If `value` cannot be cast to `target` and `default` is not provided.
 - `TypeError`: If `target` is not a supported type.
 
----
-
-### `dcast.Caster(strict=True)`
+### `Caster(strict=True)`
 
 Reusable validator and caster with pre-configured defaults.
 
@@ -104,30 +103,94 @@ Reusable validator and caster with pre-configured defaults.
 
 ## Supported Types & Coercion Rules
 
-| Target | `strict=True` | `strict=False` |
-| --- | --- | --- |
-| `Any` / `object` | Any value | Any value |
-| `None` / `NoneType` | `None` only | `None` only |
-| `bool` | `bool` only | `bool`, `0`/`1`, `"true"`/`"false"`/`"1"`/`"0"` |
-| `int` | `int` (excludes `bool`) | `int`, `bool`, whole `float` (`3.0`), integer `str` |
-| `float` | `float` only | `float`, `int` (excludes `bool`), numeric `str` |
-| `complex` | `complex` only | `complex`, `float`, `int` (excludes `bool`), numeric `str` |
-| `str` | `str` only | `str`, `int`, `float`, `bool`, UTF-8 `bytes`/`bytearray` |
-| `bytes` | `bytes` only | `bytes`, `bytearray`, UTF-8 `str` |
-| `bytearray` | `bytearray` only | `bytearray`, `bytes`, UTF-8 `str` |
-| `list` / `list[T]` | `list` with matching items | `list` or `tuple` with castable items |
-| `tuple` / `tuple[T, ...]` / `tuple[T1, T2]` / `tuple[()]` | `tuple` with matching items/length | `tuple` or `list` with castable items/length |
-| `set` / `set[T]` | `set` with matching items | `set`, `frozenset`, `list`, or `tuple` with hashable castable items |
-| `frozenset` / `frozenset[T]` | `frozenset` with matching items | `frozenset`, `set`, `list`, or `tuple` with hashable castable items |
-| `dict` / `dict[K, V]` | `dict` with matching entries | `dict` with castable entries |
-| `Union` / `Optional` / `\|` | First matching branch | Strict pass first, then non-strict pass |
-| `dataclass` | Instance or `dict` / `Mapping` | Instance, `dict` / `Mapping`, or `list` / `tuple` |
+### Primitives
 
-Recursive `dataclass` definitions (e.g. `Node.children: list[Node]`) are supported.
+#### `Any` / `object`
 
-## Key Goals
+Same whether **strict is true** or **strict is false**: accepts any value unchanged.
 
-- **Fast**: Type annotations are compiled once in Python and executed in C (`Py_LIMITED_API` / `abi3`).
-- **Zero dependencies**: Relies only on the Python standard library.
-- **Native Python first**: Built around standard Python types and `dataclass`.
-- **Simple & predictable**: Minimal surface area with clear strict vs. non-strict behavior.
+#### `None` / `NoneType`
+
+Same whether **strict is true** or **strict is false**: accepts `None` only.
+
+#### `bool`
+
+When **strict is true**, only `bool` (`True` / `False`) is accepted.
+
+When **strict is false**, accepts `int` values `0` and `1` (other integers fail) and case-insensitive strings `"true"`, `"false"`, `"1"`, `"0"` with surrounding ASCII whitespace trimmed (other strings such as `"yes"` fail).
+
+#### `int`
+
+When **strict is true**, only `int` is accepted (`bool` is excluded).
+
+When **strict is false**, `bool` converts to `1`/`0`, finite whole `float` values convert to `int` (`3.0` → `3`, while `3.5`, `inf`, and `nan` fail), and integer strings are parsed via `int(s)`.
+
+#### `float`
+
+When **strict is true**, only `float` is accepted.
+
+When **strict is false**, `int` (excluding `bool`, rejecting values that overflow `float`) and numeric strings parsed via `float(s)` are converted to `float`.
+
+#### `complex`
+
+When **strict is true**, only `complex` is accepted.
+
+When **strict is false**, `float`, `int` (excluding `bool`, rejecting values that overflow `float`), and strings parsed via `complex(s)` are converted to `complex`.
+
+#### `str`
+
+When **strict is true**, only `str` is accepted.
+
+When **strict is false**, `int` (including `bool`) and `float` are converted via `str()`, and `bytes`/`bytearray` are decoded as strict UTF-8 (invalid UTF-8 fails).
+
+#### `bytes`
+
+When **strict is true**, only `bytes` is accepted.
+
+When **strict is false**, `bytearray` is copied to `bytes`, and `str` is encoded as UTF-8 (unencodable surrogates fail).
+
+#### `bytearray`
+
+When **strict is true**, only `bytearray` is accepted.
+
+When **strict is false**, `bytes` is copied to `bytearray`, and `str` is encoded as UTF-8 (unencodable surrogates fail).
+
+### Collections
+
+#### `list` / `list[T]`
+
+When **strict is true**, only `list` is accepted, with every item validated strictly against `T`.
+
+When **strict is false**, accepts `list` or `tuple` (not `str`, `bytes`, or arbitrary iterables) and coerces each item against `T`.
+
+#### `tuple` / `tuple[T, ...]` / `tuple[T1, T2]` / `tuple[()]`
+
+When **strict is true**, only `tuple` is accepted, enforcing item types and exact length for fixed-length tuples.
+
+When **strict is false**, accepts `tuple` or `list` and coerces each item, while still enforcing exact length for fixed-length tuples.
+
+#### `set` / `set[T]` & `frozenset` / `frozenset[T]`
+
+When **strict is true**, requires the exact container type (`set` vs `frozenset`), with every item validated strictly against `T`.
+
+When **strict is false**, accepts `set`, `frozenset`, `list`, or `tuple` and coerces each item against `T`; fails if any resulting item is unhashable.
+
+#### `dict` / `dict[K, V]`
+
+When **strict is true**, only `dict` is accepted, with keys and values validated strictly against `K` and `V`.
+
+When **strict is false**, still requires a `dict` at the outer level, but coerces keys against `K` and values against `V`.
+
+### Composite Types
+
+#### `Union` / `Optional` / `|`
+
+When **strict is true**, tries branches in declared order and returns the first strict match.
+
+When **strict is false**, runs a strict pass across all branches first and only falls back to a non-strict pass in declared order if none matched strictly—so `datacast(42, str | int, strict=False)` keeps `42` as `int` instead of coercing it to `"42"`.
+
+#### `dataclass`
+
+When **strict is true**, accepts an existing instance (validating its fields and returning the instance unchanged when no field changes), a `dict`, or any `collections.abc.Mapping` keyed by field name. Fields with defaults may be omitted.
+
+When **strict is false**, additionally accepts a `list` or `tuple` mapped positionally to non-`kw_only` fields (extra items or missing required `kw_only` fields fail), and coerces each field value according to its type. Recursive definitions (e.g. `Node.children: list[Node]`) are supported.
