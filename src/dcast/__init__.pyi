@@ -1,5 +1,7 @@
 from typing import Any, TypeVar, overload
 
+__version__: str
+
 T = TypeVar("T")
 D = TypeVar("D")
 
@@ -16,18 +18,18 @@ def validate(value: object, target: Any, *, strict: bool = True) -> bool:
 
 
 @overload
-def datacast(value: object, target: type[T], *, strict: bool = True) -> T:
+def datacast(value: object, target: type[T], *, strict: bool = False) -> T:
     """Cast value to target, raising ValidationError on mismatch.
 
     When strict is True, types must match exactly with no coercion.
     """
     ...
 @overload
-def datacast(value: object, target: type[T], *, strict: bool = True, default: D) -> T | D: ...
+def datacast(value: object, target: type[T], *, strict: bool = False, default: D) -> T | D: ...
 @overload
-def datacast(value: object, target: Any, *, strict: bool = True) -> Any: ...
+def datacast(value: object, target: Any, *, strict: bool = False) -> Any: ...
 @overload
-def datacast(value: object, target: Any, *, strict: bool = True, default: Any) -> Any: ...
+def datacast(value: object, target: Any, *, strict: bool = False, default: Any) -> Any: ...
 
 
 class Caster:

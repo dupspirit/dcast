@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
+from importlib.metadata import PackageNotFoundError, version as _pkg_version
 from typing import Any
 
 from dcast._core import ValidationError, datacast, set_compiler, validate
 from dcast.spec import compile_spec
+
+try:
+    __version__ = _pkg_version("dcast")
+except PackageNotFoundError:
+    __version__ = "0.0.0"
 
 set_compiler(compile_spec)
 
@@ -42,4 +48,4 @@ class Caster:
         return f"Caster(strict={self.strict!r})"
 
 
-__all__ = ["Caster", "ValidationError", "validate", "datacast"]
+__all__ = ["__version__", "Caster", "ValidationError", "validate", "datacast"]

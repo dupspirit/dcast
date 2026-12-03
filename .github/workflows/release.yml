@@ -28,12 +28,12 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: pypa/cibuildwheel@v2.23
         env:
-          CIBW_BUILD: "cp310-manylinux_x86_64 cp310-macosx_* cp310-win_amd64"
+          CIBW_BUILD: "cp310-manylinux_x86_64 cp310-manylinux_aarch64 cp310-macosx_* cp310-win_amd64"
           CIBW_TEST_REQUIRES: pytest
           CIBW_TEST_COMMAND: pytest {project}/tests
       - uses: actions/upload-artifact@v4

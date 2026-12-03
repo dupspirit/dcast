@@ -625,7 +625,7 @@ dcast_py_datacast(PyObject *self, PyObject *args, PyObject *kwargs)
     static char *kwlist[] = {"value", "target", "strict", "default", NULL};
     PyObject *value = NULL;
     PyObject *target = NULL;
-    int strict = 1;
+    int strict = 0;
     PyObject *default_val = NULL;
 
     if (!PyArg_ParseTupleAndKeywords(

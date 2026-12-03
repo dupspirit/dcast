@@ -30,26 +30,28 @@ class Node:
 
 
 def test_primitives_strict():
-    assert dcast.datacast(None, None) is None
-    assert dcast.datacast(True, bool) is True
-    assert dcast.datacast(42, int) == 42
-    assert dcast.datacast(3.14, float) == 3.14
-    assert dcast.datacast("hi", str) == "hi"
+    assert dcast.datacast(None, None, strict=True) is None
+    assert dcast.datacast(True, bool, strict=True) is True
+    assert dcast.datacast(42, int, strict=True) == 42
+    assert dcast.datacast(3.14, float, strict=True) == 3.14
+    assert dcast.datacast("hi", str, strict=True) == "hi"
     sentinel = object()
-    assert dcast.datacast(sentinel, Any) is sentinel
+    assert dcast.datacast(sentinel, Any, strict=True) is sentinel
 
     assert issubclass(dcast.ValidationError, ValueError)
     with pytest.raises(dcast.ValidationError):
-        dcast.datacast("123", int)
+        dcast.datacast("123", int, strict=True)
     with pytest.raises(dcast.ValidationError):
-        dcast.datacast(True, int)
+        dcast.datacast(True, int, strict=True)
     with pytest.raises(dcast.ValidationError):
-        dcast.datacast(1, float)
+        dcast.datacast(1, float, strict=True)
     with pytest.raises(dcast.ValidationError):
-        dcast.datacast(1, bool)
+        dcast.datacast(1, bool, strict=True)
 
 
 def test_primitives_non_strict():
+    # strict=False is the default for datacast
+    assert dcast.datacast("123", int) == 123
     assert dcast.datacast("123", int, strict=False) == 123
     assert dcast.datacast(True, int, strict=False) == 1
     assert dcast.datacast(4.0, int, strict=False) == 4
@@ -78,7 +80,7 @@ def test_primitives_non_strict():
     with pytest.raises(dcast.ValidationError):
         dcast.datacast(bytearray(b"\xff"), str, strict=False)
     with pytest.raises(dcast.ValidationError):
-        dcast.datacast(b"hello", str)
+        dcast.datacast(b"hello", str, strict=True)
     with pytest.raises(dcast.ValidationError):
         dcast.datacast(None, str, strict=False)
 
@@ -122,33 +124,33 @@ def test_containers_and_unions():
 
 
 def test_bytes_bytearray_complex():
-    assert dcast.datacast(b"hi", bytes) == b"hi"
+    assert dcast.datacast(b"hi", bytes, strict=True) == b"hi"
     assert dcast.datacast(bytearray(b"hi"), bytes, strict=False) == b"hi"
     assert dcast.datacast("café", bytes, strict=False) == "café".encode("utf-8")
     with pytest.raises(dcast.ValidationError):
-        dcast.datacast("hi", bytes)
+        dcast.datacast("hi", bytes, strict=True)
     with pytest.raises(dcast.ValidationError):
         dcast.datacast("\ud800", bytes, strict=False)
     with pytest.raises(dcast.ValidationError):
         dcast.datacast(3, bytes, strict=False)
 
-    assert dcast.datacast(bytearray(b"hi"), bytearray) == bytearray(b"hi")
+    assert dcast.datacast(bytearray(b"hi"), bytearray, strict=True) == bytearray(b"hi")
     res_ba = dcast.datacast(b"hi", bytearray, strict=False)
     assert res_ba == bytearray(b"hi") and type(res_ba) is bytearray
     assert dcast.datacast("café", bytearray, strict=False) == bytearray("café".encode("utf-8"))
     with pytest.raises(dcast.ValidationError):
-        dcast.datacast(b"hi", bytearray)
+        dcast.datacast(b"hi", bytearray, strict=True)
     with pytest.raises(dcast.ValidationError):
         dcast.datacast("\ud800", bytearray, strict=False)
     with pytest.raises(dcast.ValidationError):
         dcast.datacast(3, bytearray, strict=False)
 
-    assert dcast.datacast(1 + 2j, complex) == 1 + 2j
+    assert dcast.datacast(1 + 2j, complex, strict=True) == 1 + 2j
     assert dcast.datacast(42, complex, strict=False) == 42 + 0j
     assert dcast.datacast(3.5, complex, strict=False) == 3.5 + 0j
     assert dcast.datacast("1-2j", complex, strict=False) == 1 - 2j
     with pytest.raises(dcast.ValidationError):
-        dcast.datacast(42, complex)
+        dcast.datacast(42, complex, strict=True)
     with pytest.raises(dcast.ValidationError):
         dcast.datacast(True, complex, strict=False)
     with pytest.raises(dcast.ValidationError):
@@ -158,16 +160,16 @@ def test_bytes_bytearray_complex():
 
 
 def test_tuples_sets_frozensets():
-    assert dcast.datacast((1, "a"), tuple) == (1, "a")
+    assert dcast.datacast((1, "a"), tuple, strict=True) == (1, "a")
     assert dcast.datacast([1, "a"], Tuple, strict=False) == (1, "a")
     assert dcast.datacast(["1", "2"], tuple[int, ...], strict=False) == (1, 2)
     assert dcast.datacast(["1", 2], tuple[int, str], strict=False) == (1, "2")
     assert dcast.datacast([], tuple[()], strict=False) == ()
-    assert dcast.datacast((), Tuple[()]) == ()
+    assert dcast.datacast((), Tuple[()], strict=True) == ()
     with pytest.raises(dcast.ValidationError):
-        dcast.datacast([1, 2], tuple[int, ...])
+        dcast.datacast([1, 2], tuple[int, ...], strict=True)
     with pytest.raises(dcast.ValidationError):
-        dcast.datacast((1,), tuple[int, str])
+        dcast.datacast((1,), tuple[int, str], strict=True)
     with pytest.raises(dcast.ValidationError):
         dcast.datacast("ab", tuple[str, ...], strict=False)
 
@@ -176,7 +178,7 @@ def test_tuples_sets_frozensets():
     assert dcast.datacast(frozenset({1, 2}), set[int], strict=False) == {1, 2}
     assert dcast.datacast([[1, 2]], set[tuple[int, ...]], strict=False) == {(1, 2)}
     with pytest.raises(dcast.ValidationError):
-        dcast.datacast([1, 2], set[int])
+        dcast.datacast([1, 2], set[int], strict=True)
     with pytest.raises(dcast.ValidationError):
         dcast.datacast([[1]], set, strict=False)
     with pytest.raises(dcast.ValidationError):
@@ -186,7 +188,7 @@ def test_tuples_sets_frozensets():
     assert fs == frozenset({1, 2}) and type(fs) is frozenset
     assert dcast.datacast({1, 2}, frozenset[int], strict=False) == frozenset({1, 2})
     with pytest.raises(dcast.ValidationError):
-        dcast.datacast({1, 2}, frozenset[int])
+        dcast.datacast({1, 2}, frozenset[int], strict=True)
     with pytest.raises(dcast.ValidationError):
         dcast.datacast([[1]], frozenset, strict=False)
 
@@ -197,31 +199,31 @@ def test_unsupported_target():
 
 
 def test_dataclass_mapping_and_instance():
-    assert dcast.datacast({"x": 1, "y": 2}, Point) == Point(1, 2)
-    assert dcast.datacast({"x": 5}, Point) == Point(5, 0)
-    assert dcast.datacast({"x": "5", "y": "6"}, Point, strict=False) == Point(5, 6)
-    assert dcast.datacast(MappingProxyType({"x": 3, "y": 4}), Point) == Point(3, 4)
+    assert dcast.datacast({"x": 1, "y": 2}, Point, strict=True) == Point(1, 2)
+    assert dcast.datacast({"x": 5}, Point, strict=True) == Point(5, 0)
+    assert dcast.datacast({"x": "5", "y": "6"}, Point) == Point(5, 6)
+    assert dcast.datacast(MappingProxyType({"x": 3, "y": 4}), Point, strict=True) == Point(3, 4)
 
     with pytest.raises(dcast.ValidationError):
-        dcast.datacast({"y": 2}, Point)
+        dcast.datacast({"y": 2}, Point, strict=True)
     with pytest.raises(dcast.ValidationError):
-        dcast.datacast({"x": "1"}, Point)
+        dcast.datacast({"x": "1"}, Point, strict=True)
 
     # Valid instance returned directly; dirty instance coerced in non-strict mode
     p = Point(1, 2)
-    assert dcast.datacast(p, Point) is p
+    assert dcast.datacast(p, Point, strict=True) is p
     dirty = Point("1", "2")  # type: ignore[arg-type]
-    assert dcast.datacast(dirty, Point, strict=False) == Point(1, 2)
+    assert dcast.datacast(dirty, Point) == Point(1, 2)
     with pytest.raises(dcast.ValidationError):
-        dcast.datacast(dirty, Point)
+        dcast.datacast(dirty, Point, strict=True)
 
 
 def test_dataclass_sequence_and_recursive():
-    assert dcast.datacast([1, 2], Point, strict=False) == Point(1, 2)
-    assert dcast.datacast(("7",), Point, strict=False) == Point(7, 0)
+    assert dcast.datacast([1, 2], Point) == Point(1, 2)
+    assert dcast.datacast(("7",), Point) == Point(7, 0)
 
     with pytest.raises(dcast.ValidationError):
-        dcast.datacast([1, 2], Point)
+        dcast.datacast([1, 2], Point, strict=True)
     with pytest.raises(dcast.ValidationError):
         dcast.datacast([1, 2, 3], Point, strict=False)
     with pytest.raises(dcast.ValidationError):

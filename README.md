@@ -37,23 +37,24 @@ class User:
     tags: list[str] = field(default_factory=list)
 
 
-# Strict by default (exact types required)
+# validate is strict by default (exact types required)
 validate({"name": "Alice", "age": 30}, User)          # True
 validate({"name": "Alice", "age": "30"}, User)        # False
 
-user = datacast({"name": "Alice", "age": 30}, User)
+# datacast is non-strict by default (coerces safe conversions)
+user = datacast({"name": "Alice", "age": "30"}, User)
 # User(name='Alice', age=30, tags=[])
 
-# Reusable non-strict caster (avoids repeating strict=False)
-lax = Caster(strict=False)
-user = lax.datacast({"name": "Alice", "age": "30"}, User)
-# User(name='Alice', age=30, tags=[])
-
-user = lax.datacast(["Bob", "25", ("dev",)], User)
+user = datacast(["Bob", "25", ("dev",)], User)
 # User(name='Bob', age=25, tags=['dev'])
 
+# Reusable strict caster (avoids repeating strict=True)
+strict_caster = Caster(strict=True)
+user = strict_caster.datacast({"name": "Alice", "age": 30}, User)
+# User(name='Alice', age=30, tags=[])
+
 # Invalid input raises ValidationError (subclass of ValueError)
-lax.datacast({"name": "Alice", "age": "not-an-int"}, User, strict=False)
+datacast({"name": "Alice", "age": "not-an-int"}, User)
 ```
 
 ## Features
@@ -73,14 +74,14 @@ Return `True` if `value` matches `target`.
 **Raises**
 - `TypeError`: If `target` is not a supported type.
 
-### `datacast(value, target, *, strict=True, default=...) -> T`
+### `datacast(value, target, *, strict=False, default=...) -> T`
 
 Cast `value` to `target`, constructing containers and `dataclass` instances as needed.
 
 **Parameters**
 - `value` (`object`): Input value to cast.
 - `target` (`type[T] | Any`): Target type annotation or `dataclass`.
-- `strict` (`bool`, default `True`, keyword-only): Require exact types with no coercion.
+- `strict` (`bool`, default `False`, keyword-only): Require exact types with no coercion.
 - `default` (`D`, optional, keyword-only): Value to return instead of raising `ValidationError` when casting fails.
 
 **Returns**
@@ -102,6 +103,8 @@ Reusable validator and caster with pre-configured defaults.
 - `datacast(value, target, *, strict=None, default=...) -> T`: Calls `dcast.datacast` with `self.strict` unless `strict` is overridden.
 
 ## Supported Types & Coercion Rules
+
+`validate` and `datacast` share the same acceptance rules: `validate(value, target, strict=s)` is `True` if and only if `datacast(value, target, strict=s)` succeeds. Strict mode (default for `validate`) requires exact types with no coercion; non-strict mode (default for `datacast`) enables predictable, unambiguous conversions.
 
 ### Primitives
 
