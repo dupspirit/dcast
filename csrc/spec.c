@@ -15,6 +15,23 @@ spec_dealloc(PyObject *obj)
         case SPEC_LIST:
             Py_XDECREF(self->data.list.item);
             break;
+        case SPEC_TUPLE_VAR:
+            Py_XDECREF(self->data.tuple_var.item);
+            break;
+        case SPEC_TUPLE_FIXED:
+            if (self->data.tuple_fixed.items != NULL) {
+                for (Py_ssize_t i = 0; i < self->data.tuple_fixed.count; i++) {
+                    Py_XDECREF(self->data.tuple_fixed.items[i]);
+                }
+                PyMem_Free(self->data.tuple_fixed.items);
+            }
+            break;
+        case SPEC_SET:
+            Py_XDECREF(self->data.set.item);
+            break;
+        case SPEC_FROZENSET:
+            Py_XDECREF(self->data.frozenset.item);
+            break;
         case SPEC_DICT:
             Py_XDECREF(self->data.dict.key);
             Py_XDECREF(self->data.dict.value);
@@ -125,7 +142,10 @@ dcast_spec_init(PyObject *module)
         PyModule_AddIntConstant(module, "SPEC_BOOL", SPEC_BOOL) < 0 ||
         PyModule_AddIntConstant(module, "SPEC_INT", SPEC_INT) < 0 ||
         PyModule_AddIntConstant(module, "SPEC_FLOAT", SPEC_FLOAT) < 0 ||
-        PyModule_AddIntConstant(module, "SPEC_STR", SPEC_STR) < 0) {
+        PyModule_AddIntConstant(module, "SPEC_STR", SPEC_STR) < 0 ||
+        PyModule_AddIntConstant(module, "SPEC_BYTES", SPEC_BYTES) < 0 ||
+        PyModule_AddIntConstant(module, "SPEC_BYTEARRAY", SPEC_BYTEARRAY) < 0 ||
+        PyModule_AddIntConstant(module, "SPEC_COMPLEX", SPEC_COMPLEX) < 0) {
         return -1;
     }
 
@@ -155,7 +175,7 @@ dcast_py_spec_primitive(PyObject *self, PyObject *arg)
     if (kind == -1 && PyErr_Occurred()) {
         return NULL;
     }
-    if (kind < SPEC_ANY || kind > SPEC_STR) {
+    if (kind < SPEC_ANY || kind > SPEC_COMPLEX) {
         PyErr_SetString(PyExc_ValueError, "invalid primitive spec kind");
         return NULL;
     }
@@ -176,6 +196,100 @@ dcast_py_spec_list(PyObject *self, PyObject *arg)
     }
     Py_INCREF(arg);
     spec->data.list.item = (DcastSpec *)arg;
+    return (PyObject *)spec;
+}
+
+PyObject *
+dcast_py_spec_tuple_var(PyObject *self, PyObject *arg)
+{
+    (void)self;
+    if (!is_spec_object(arg)) {
+        PyErr_SetString(PyExc_TypeError, "tuple item must be a Spec");
+        return NULL;
+    }
+    DcastSpec *spec = spec_alloc(SPEC_TUPLE_VAR);
+    if (spec == NULL) {
+        return NULL;
+    }
+    Py_INCREF(arg);
+    spec->data.tuple_var.item = (DcastSpec *)arg;
+    return (PyObject *)spec;
+}
+
+PyObject *
+dcast_py_spec_tuple_fixed(PyObject *self, PyObject *arg)
+{
+    (void)self;
+    if (!PyTuple_Check(arg)) {
+        PyErr_SetString(PyExc_TypeError, "tuple items must be a tuple of Spec");
+        return NULL;
+    }
+    Py_ssize_t count = PyTuple_Size(arg);
+    DcastSpec **items = NULL;
+    if (count > 0) {
+        items = PyMem_Malloc((size_t)count * sizeof(DcastSpec *));
+        if (items == NULL) {
+            return PyErr_NoMemory();
+        }
+        for (Py_ssize_t i = 0; i < count; i++) {
+            PyObject *item = PyTuple_GetItem(arg, i);
+            if (!is_spec_object(item)) {
+                for (Py_ssize_t j = 0; j < i; j++) {
+                    Py_DECREF(items[j]);
+                }
+                PyMem_Free(items);
+                PyErr_SetString(PyExc_TypeError, "tuple items must be Spec");
+                return NULL;
+            }
+            Py_INCREF(item);
+            items[i] = (DcastSpec *)item;
+        }
+    }
+
+    DcastSpec *spec = spec_alloc(SPEC_TUPLE_FIXED);
+    if (spec == NULL) {
+        for (Py_ssize_t i = 0; i < count; i++) {
+            Py_DECREF(items[i]);
+        }
+        PyMem_Free(items);
+        return NULL;
+    }
+    spec->data.tuple_fixed.items = items;
+    spec->data.tuple_fixed.count = count;
+    return (PyObject *)spec;
+}
+
+PyObject *
+dcast_py_spec_set(PyObject *self, PyObject *arg)
+{
+    (void)self;
+    if (!is_spec_object(arg)) {
+        PyErr_SetString(PyExc_TypeError, "set item must be a Spec");
+        return NULL;
+    }
+    DcastSpec *spec = spec_alloc(SPEC_SET);
+    if (spec == NULL) {
+        return NULL;
+    }
+    Py_INCREF(arg);
+    spec->data.set.item = (DcastSpec *)arg;
+    return (PyObject *)spec;
+}
+
+PyObject *
+dcast_py_spec_frozenset(PyObject *self, PyObject *arg)
+{
+    (void)self;
+    if (!is_spec_object(arg)) {
+        PyErr_SetString(PyExc_TypeError, "frozenset item must be a Spec");
+        return NULL;
+    }
+    DcastSpec *spec = spec_alloc(SPEC_FROZENSET);
+    if (spec == NULL) {
+        return NULL;
+    }
+    Py_INCREF(arg);
+    spec->data.frozenset.item = (DcastSpec *)arg;
     return (PyObject *)spec;
 }
 

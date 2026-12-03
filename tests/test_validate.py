@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Any, Optional, Union
+from typing import Any, Optional, Tuple, Union
 
 import pytest
 
@@ -107,9 +107,82 @@ def test_containers_and_unions():
     assert dcast.validate(3.0, int | str, strict=False) is True
 
 
+def test_bytes_bytearray_complex():
+    # bytes
+    assert dcast.validate(b"hi", bytes) is True
+    assert dcast.validate(bytearray(b"hi"), bytes) is False
+    assert dcast.validate("hi", bytes) is False
+    assert dcast.validate(bytearray(b"hi"), bytes, strict=False) is True
+    assert dcast.validate("café", bytes, strict=False) is True
+    assert dcast.validate("\ud800", bytes, strict=False) is False
+    assert dcast.validate(3, bytes, strict=False) is False
+
+    # bytearray
+    assert dcast.validate(bytearray(b"hi"), bytearray) is True
+    assert dcast.validate(b"hi", bytearray) is False
+    assert dcast.validate("hi", bytearray) is False
+    assert dcast.validate(b"hi", bytearray, strict=False) is True
+    assert dcast.validate("café", bytearray, strict=False) is True
+    assert dcast.validate("\ud800", bytearray, strict=False) is False
+    assert dcast.validate(3, bytearray, strict=False) is False
+
+    # complex
+    assert dcast.validate(1 + 2j, complex) is True
+    assert dcast.validate(1.5, complex) is False
+    assert dcast.validate(1, complex) is False
+    assert dcast.validate("1+2j", complex) is False
+    assert dcast.validate(1.5, complex, strict=False) is True
+    assert dcast.validate(42, complex, strict=False) is True
+    assert dcast.validate(True, complex, strict=False) is False
+    assert dcast.validate("1+2j", complex, strict=False) is True
+    assert dcast.validate("not-complex", complex, strict=False) is False
+    assert dcast.validate(10**400, complex, strict=False) is False
+
+
+def test_tuples_sets_frozensets():
+    # bare & variadic tuple
+    assert dcast.validate((1, "a"), tuple) is True
+    assert dcast.validate((1, "a"), Tuple) is True
+    assert dcast.validate([1, "a"], tuple) is False
+    assert dcast.validate([1, "a"], tuple, strict=False) is True
+    assert dcast.validate("ab", tuple, strict=False) is False
+    assert dcast.validate((1, 2), tuple[int, ...]) is True
+    assert dcast.validate((1, "2"), tuple[int, ...]) is False
+    assert dcast.validate([1, "2"], tuple[int, ...], strict=False) is True
+
+    # fixed-length & empty tuple
+    assert dcast.validate((1, "a"), tuple[int, str]) is True
+    assert dcast.validate((1,), tuple[int, str]) is False
+    assert dcast.validate((1, "a", 3), tuple[int, str]) is False
+    assert dcast.validate(["1", 2], tuple[int, str], strict=False) is True
+    assert dcast.validate((), tuple[()]) is True
+    assert dcast.validate((), Tuple[()]) is True
+    assert dcast.validate([], tuple[()], strict=False) is True
+    assert dcast.validate((1,), tuple[()]) is False
+
+    # set & frozenset
+    assert dcast.validate({1, 2}, set) is True
+    assert dcast.validate(frozenset({1, 2}), set) is False
+    assert dcast.validate([1, 2], set) is False
+    assert dcast.validate(frozenset({1, 2}), set, strict=False) is True
+    assert dcast.validate([1, "2"], set[int], strict=False) is True
+    assert dcast.validate("abc", set[str], strict=False) is False
+    assert dcast.validate([[1]], set, strict=False) is False
+    assert dcast.validate([[1]], set[list[int]], strict=False) is False
+    assert dcast.validate([], set[list[int]], strict=False) is True
+    assert dcast.validate([[1, 2]], set[tuple[int, ...]], strict=False) is True
+
+    assert dcast.validate(frozenset({1, 2}), frozenset) is True
+    assert dcast.validate({1, 2}, frozenset) is False
+    assert dcast.validate({1, "2"}, frozenset[int], strict=False) is True
+    assert dcast.validate(("1", "2"), frozenset[int], strict=False) is True
+    assert dcast.validate("abc", frozenset[str], strict=False) is False
+    assert dcast.validate([[1]], frozenset, strict=False) is False
+
+
 def test_unsupported_target():
     with pytest.raises(TypeError):
-        dcast.validate(1, set[int])
+        dcast.validate(1, range)
 
 
 def test_dataclass_mapping_and_instance():

@@ -111,8 +111,14 @@ Reusable validator and caster with pre-configured defaults.
 | `bool` | `bool` only | `bool`, `0`/`1`, `"true"`/`"false"`/`"1"`/`"0"` |
 | `int` | `int` (excludes `bool`) | `int`, `bool`, whole `float` (`3.0`), integer `str` |
 | `float` | `float` only | `float`, `int` (excludes `bool`), numeric `str` |
+| `complex` | `complex` only | `complex`, `float`, `int` (excludes `bool`), numeric `str` |
 | `str` | `str` only | `str`, `int`, `float`, `bool`, UTF-8 `bytes`/`bytearray` |
+| `bytes` | `bytes` only | `bytes`, `bytearray`, UTF-8 `str` |
+| `bytearray` | `bytearray` only | `bytearray`, `bytes`, UTF-8 `str` |
 | `list` / `list[T]` | `list` with matching items | `list` or `tuple` with castable items |
+| `tuple` / `tuple[T, ...]` / `tuple[T1, T2]` / `tuple[()]` | `tuple` with matching items/length | `tuple` or `list` with castable items/length |
+| `set` / `set[T]` | `set` with matching items | `set`, `frozenset`, `list`, or `tuple` with hashable castable items |
+| `frozenset` / `frozenset[T]` | `frozenset` with matching items | `frozenset`, `set`, `list`, or `tuple` with hashable castable items |
 | `dict` / `dict[K, V]` | `dict` with matching entries | `dict` with castable entries |
 | `Union` / `Optional` / `\|` | First matching branch | Strict pass first, then non-strict pass |
 | `dataclass` | Instance or `dict` / `Mapping` | Instance, `dict` / `Mapping`, or `list` / `tuple` |

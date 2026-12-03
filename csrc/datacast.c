@@ -216,6 +216,132 @@ cast_str(PyObject *value, int strict)
 }
 
 static PyObject *
+cast_bytes(PyObject *value, int strict)
+{
+    if (PyBytes_Check(value)) {
+        Py_INCREF(value);
+        return value;
+    }
+    if (strict) {
+        set_validation_error("bytes", value);
+        return NULL;
+    }
+    if (PyByteArray_Check(value)) {
+        const char *buf = PyByteArray_AsString(value);
+        Py_ssize_t len = PyByteArray_Size(value);
+        return PyBytes_FromStringAndSize(buf, len);
+    }
+    if (PyUnicode_Check(value)) {
+        PyObject *encoded = PyUnicode_AsUTF8String(value);
+        if (encoded != NULL) {
+            return encoded;
+        }
+        if (PyErr_ExceptionMatches(PyExc_UnicodeEncodeError)) {
+            PyErr_Clear();
+            set_validation_error("bytes", value);
+            return NULL;
+        }
+        return NULL;
+    }
+    set_validation_error("bytes", value);
+    return NULL;
+}
+
+static PyObject *
+cast_bytearray(PyObject *value, int strict)
+{
+    if (PyByteArray_Check(value)) {
+        Py_INCREF(value);
+        return value;
+    }
+    if (strict) {
+        set_validation_error("bytearray", value);
+        return NULL;
+    }
+    if (PyBytes_Check(value)) {
+        char *buf = NULL;
+        Py_ssize_t len = 0;
+        if (PyBytes_AsStringAndSize(value, &buf, &len) < 0) {
+            return NULL;
+        }
+        return PyByteArray_FromStringAndSize(buf, len);
+    }
+    if (PyUnicode_Check(value)) {
+        PyObject *encoded = PyUnicode_AsUTF8String(value);
+        if (encoded == NULL) {
+            if (PyErr_ExceptionMatches(PyExc_UnicodeEncodeError)) {
+                PyErr_Clear();
+                set_validation_error("bytearray", value);
+            }
+            return NULL;
+        }
+        char *buf = NULL;
+        Py_ssize_t len = 0;
+        if (PyBytes_AsStringAndSize(encoded, &buf, &len) < 0) {
+            Py_DECREF(encoded);
+            return NULL;
+        }
+        PyObject *res = PyByteArray_FromStringAndSize(buf, len);
+        Py_DECREF(encoded);
+        return res;
+    }
+    set_validation_error("bytearray", value);
+    return NULL;
+}
+
+static PyObject *
+cast_complex(PyObject *value, int strict)
+{
+    if (PyComplex_Check(value)) {
+        Py_INCREF(value);
+        return value;
+    }
+    if (strict) {
+        set_validation_error("complex", value);
+        return NULL;
+    }
+    if (PyFloat_Check(value)) {
+        double d = PyFloat_AsDouble(value);
+        if (d == -1.0 && PyErr_Occurred()) {
+            return NULL;
+        }
+        return PyComplex_FromDoubles(d, 0.0);
+    }
+    if (PyLong_Check(value) && !is_bool_obj(value)) {
+        PyObject *converted = PyNumber_Float(value);
+        if (converted == NULL) {
+            if (PyErr_ExceptionMatches(PyExc_OverflowError)) {
+                PyErr_Clear();
+                set_validation_error("complex", value);
+            }
+            return NULL;
+        }
+        double d = PyFloat_AsDouble(converted);
+        Py_DECREF(converted);
+        if (d == -1.0 && PyErr_Occurred()) {
+            return NULL;
+        }
+        return PyComplex_FromDoubles(d, 0.0);
+    }
+    if (PyUnicode_Check(value)) {
+        PyObject *parsed = PyObject_CallFunctionObjArgs(
+            (PyObject *)&PyComplex_Type, value, NULL
+        );
+        if (parsed != NULL) {
+            return parsed;
+        }
+        if (PyErr_ExceptionMatches(PyExc_ValueError)) {
+            PyErr_Clear();
+            set_validation_error("complex", value);
+            return NULL;
+        }
+        return NULL;
+    }
+    set_validation_error("complex", value);
+    return NULL;
+}
+
+static PyObject *
 cast_list(PyObject *value, const DcastSpec *spec, int strict)
 {
     int is_list = PyList_Check(value);
@@ -247,6 +373,142 @@ cast_list(PyObject *value, const DcastSpec *spec, int strict)
         PyList_SetItem(out, i, casted);
     }
     return out;
+}
+
+static PyObject *
+cast_tuple_var(PyObject *value, const DcastSpec *spec, int strict)
+{
+    int is_tuple = PyTuple_Check(value);
+    int is_list = !is_tuple && !strict && PyList_Check(value);
+    if (!is_tuple && !is_list) {
+        set_validation_error("tuple", value);
+        return NULL;
+    }
+
+    Py_ssize_t n = is_tuple ? PyTuple_Size(value) : PyList_Size(value);
+    PyObject *out = PyTuple_New(n);
+    if (out == NULL) {
+        return NULL;
+    }
+
+    const DcastSpec *item_spec = spec->data.tuple_var.item;
+    for (Py_ssize_t i = 0; i < n; i++) {
+        PyObject *item = is_tuple ? PyTuple_GetItem(value, i)
+                                  : PyList_GetItem(value, i);
+        if (item == NULL) {
+            Py_DECREF(out);
+            return NULL;
+        }
+        PyObject *casted = dcast_datacast_spec(item, item_spec, strict);
+        if (casted == NULL) {
+            Py_DECREF(out);
+            return NULL;
+        }
+        /* PyTuple_SetItem steals reference to casted. */
+        PyTuple_SetItem(out, i, casted);
+    }
+    return out;
+}
+
+static PyObject *
+cast_tuple_fixed(PyObject *value, const DcastSpec *spec, int strict)
+{
+    int is_tuple = PyTuple_Check(value);
+    int is_list = !is_tuple && !strict && PyList_Check(value);
+    if (!is_tuple && !is_list) {
+        set_validation_error("tuple", value);
+        return NULL;
+    }
+
+    Py_ssize_t count = spec->data.tuple_fixed.count;
+    Py_ssize_t n = is_tuple ? PyTuple_Size(value) : PyList_Size(value);
+    if (n != count) {
+        PyErr_Format(DcastValidationError,
+                     "Expected tuple of length %zd, got length %zd", count, n);
+        return NULL;
+    }
+
+    PyObject *out = PyTuple_New(count);
+    if (out == NULL) {
+        return NULL;
+    }
+
+    DcastSpec **items = spec->data.tuple_fixed.items;
+    for (Py_ssize_t i = 0; i < count; i++) {
+        PyObject *item = is_tuple ? PyTuple_GetItem(value, i)
+                                  : PyList_GetItem(value, i);
+        if (item == NULL) {
+            Py_DECREF(out);
+            return NULL;
+        }
+        PyObject *casted = dcast_datacast_spec(item, items[i], strict);
+        if (casted == NULL) {
+            Py_DECREF(out);
+            return NULL;
+        }
+        /* PyTuple_SetItem steals reference to casted. */
+        PyTuple_SetItem(out, i, casted);
+    }
+    return out;
+}
+
+static PyObject *
+cast_set_like(PyObject *value, const DcastSpec *item_spec, int is_frozen, int strict)
+{
+    const char *expected = is_frozen ? "frozenset" : "set";
+    int exact = is_frozen ? PyFrozenSet_Check(value) : PySet_Check(value);
+    if (!exact) {
+        if (strict || (!PyAnySet_Check(value) && !PyList_Check(value) && !PyTuple_Check(value))) {
+            set_validation_error(expected, value);
+            return NULL;
+        }
+    }
+
+    PyObject *tmp = PySet_New(NULL);
+    if (tmp == NULL) {
+        return NULL;
+    }
+
+    PyObject *iter = PyObject_GetIter(value);
+    if (iter == NULL) {
+        Py_DECREF(tmp);
+        return NULL;
+    }
+
+    PyObject *item = NULL;
+    while ((item = PyIter_Next(iter)) != NULL) {
+        PyObject *casted = dcast_datacast_spec(item, item_spec, strict);
+        Py_DECREF(item);
+        if (casted == NULL) {
+            Py_DECREF(iter);
+            Py_DECREF(tmp);
+            return NULL;
+        }
+        if (PySet_Add(tmp, casted) < 0) {
+            int is_unhashable = PyErr_ExceptionMatches(PyExc_TypeError);
+            Py_DECREF(iter);
+            Py_DECREF(tmp);
+            if (is_unhashable) {
+                PyErr_Clear();
+                set_validation_error("hashable item", casted);
+            }
+            Py_DECREF(casted);
+            return NULL;
+        }
+        Py_DECREF(casted);
+    }
+    Py_DECREF(iter);
+    if (PyErr_Occurred()) {
+        Py_DECREF(tmp);
+        return NULL;
+    }
+
+    if (is_frozen) {
+        PyObject *frozen = PyFrozenSet_New(tmp);
+        Py_DECREF(tmp);
+        return frozen;
+    }
+    return tmp;
 }
 
 static PyObject *
@@ -567,8 +829,29 @@ dcast_datacast_spec(PyObject *value, const DcastSpec *spec, int strict)
         case SPEC_STR:
             result = cast_str(value, strict);
             break;
+        case SPEC_BYTES:
+            result = cast_bytes(value, strict);
+            break;
+        case SPEC_BYTEARRAY:
+            result = cast_bytearray(value, strict);
+            break;
+        case SPEC_COMPLEX:
+            result = cast_complex(value, strict);
+            break;
         case SPEC_LIST:
             result = cast_list(value, spec, strict);
+            break;
+        case SPEC_TUPLE_VAR:
+            result = cast_tuple_var(value, spec, strict);
+            break;
+        case SPEC_TUPLE_FIXED:
+            result = cast_tuple_fixed(value, spec, strict);
+            break;
+        case SPEC_SET:
+            result = cast_set_like(value, spec->data.set.item, 0, strict);
+            break;
+        case SPEC_FROZENSET:
+            result = cast_set_like(value, spec->data.frozenset.item, 1, strict);
             break;
         case SPEC_DICT:
             result = cast_dict(value, spec, strict);

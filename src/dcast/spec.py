@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import types
-from typing import Any, Union, get_args, get_origin, get_type_hints
+from typing import Any, Tuple, Union, get_args, get_origin, get_type_hints
 
 from dcast import _core
 
@@ -14,6 +14,9 @@ _SPEC_BOOL = _core.spec_primitive(_core.SPEC_BOOL)
 _SPEC_INT = _core.spec_primitive(_core.SPEC_INT)
 _SPEC_FLOAT = _core.spec_primitive(_core.SPEC_FLOAT)
 _SPEC_STR = _core.spec_primitive(_core.SPEC_STR)
+_SPEC_BYTES = _core.spec_primitive(_core.SPEC_BYTES)
+_SPEC_BYTEARRAY = _core.spec_primitive(_core.SPEC_BYTEARRAY)
+_SPEC_COMPLEX = _core.spec_primitive(_core.SPEC_COMPLEX)
 
 _PRIMITIVES: dict[Any, Any] = {
     Any: _SPEC_ANY,
@@ -24,6 +27,9 @@ _PRIMITIVES: dict[Any, Any] = {
     int: _SPEC_INT,
     float: _SPEC_FLOAT,
     str: _SPEC_STR,
+    bytes: _SPEC_BYTES,
+    bytearray: _SPEC_BYTEARRAY,
+    complex: _SPEC_COMPLEX,
 }
 
 # Active dataclass targets being compiled, used to break self-referential cycles.
@@ -66,6 +72,15 @@ def compile_spec(target: Any) -> _core.Spec:
     if target is list:
         return _core.spec_list(_SPEC_ANY)
 
+    if target is tuple:
+        return _core.spec_tuple_var(_SPEC_ANY)
+
+    if target is set:
+        return _core.spec_set(_SPEC_ANY)
+
+    if target is frozenset:
+        return _core.spec_frozenset(_SPEC_ANY)
+
     if target is dict:
         return _core.spec_dict(_SPEC_ANY, _SPEC_ANY)
 
@@ -78,6 +93,24 @@ def compile_spec(target: Any) -> _core.Spec:
     if origin is list:
         item_spec = compile_spec(args[0]) if args else _SPEC_ANY
         return _core.spec_list(item_spec)
+
+    if origin is tuple:
+        if target is Tuple:
+            return _core.spec_tuple_var(_SPEC_ANY)
+        # Python 3.10 returns ((),) for tuple[()]; 3.11+ returns ().
+        if not args or args == ((),):
+            return _core.spec_tuple_fixed(())
+        if len(args) == 2 and args[1] is Ellipsis:
+            return _core.spec_tuple_var(compile_spec(args[0]))
+        return _core.spec_tuple_fixed(tuple(compile_spec(arg) for arg in args))
+
+    if origin is set:
+        item_spec = compile_spec(args[0]) if args else _SPEC_ANY
+        return _core.spec_set(item_spec)
+
+    if origin is frozenset:
+        item_spec = compile_spec(args[0]) if args else _SPEC_ANY
+        return _core.spec_frozenset(item_spec)
 
     if origin is dict:
         if len(args) == 2:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Any, Optional
+from typing import Any, Optional, Tuple
 
 import pytest
 
@@ -97,7 +97,7 @@ def test_datacast_default():
 
     # Invalid target still raises TypeError even when default is provided
     with pytest.raises(TypeError):
-        dcast.datacast(1, set[int], default=None)
+        dcast.datacast(1, range, default=None)
 
 
 def test_containers_and_unions():
@@ -121,9 +121,79 @@ def test_containers_and_unions():
         dcast.datacast({"a": "bad"}, dict[str, int], strict=False)
 
 
+def test_bytes_bytearray_complex():
+    assert dcast.datacast(b"hi", bytes) == b"hi"
+    assert dcast.datacast(bytearray(b"hi"), bytes, strict=False) == b"hi"
+    assert dcast.datacast("café", bytes, strict=False) == "café".encode("utf-8")
+    with pytest.raises(dcast.ValidationError):
+        dcast.datacast("hi", bytes)
+    with pytest.raises(dcast.ValidationError):
+        dcast.datacast("\ud800", bytes, strict=False)
+    with pytest.raises(dcast.ValidationError):
+        dcast.datacast(3, bytes, strict=False)
+
+    assert dcast.datacast(bytearray(b"hi"), bytearray) == bytearray(b"hi")
+    res_ba = dcast.datacast(b"hi", bytearray, strict=False)
+    assert res_ba == bytearray(b"hi") and type(res_ba) is bytearray
+    assert dcast.datacast("café", bytearray, strict=False) == bytearray("café".encode("utf-8"))
+    with pytest.raises(dcast.ValidationError):
+        dcast.datacast(b"hi", bytearray)
+    with pytest.raises(dcast.ValidationError):
+        dcast.datacast("\ud800", bytearray, strict=False)
+    with pytest.raises(dcast.ValidationError):
+        dcast.datacast(3, bytearray, strict=False)
+
+    assert dcast.datacast(1 + 2j, complex) == 1 + 2j
+    assert dcast.datacast(42, complex, strict=False) == 42 + 0j
+    assert dcast.datacast(3.5, complex, strict=False) == 3.5 + 0j
+    assert dcast.datacast("1-2j", complex, strict=False) == 1 - 2j
+    with pytest.raises(dcast.ValidationError):
+        dcast.datacast(42, complex)
+    with pytest.raises(dcast.ValidationError):
+        dcast.datacast(True, complex, strict=False)
+    with pytest.raises(dcast.ValidationError):
+        dcast.datacast("bad", complex, strict=False)
+    with pytest.raises(dcast.ValidationError):
+        dcast.datacast(10**400, complex, strict=False)
+
+
+def test_tuples_sets_frozensets():
+    assert dcast.datacast((1, "a"), tuple) == (1, "a")
+    assert dcast.datacast([1, "a"], Tuple, strict=False) == (1, "a")
+    assert dcast.datacast(["1", "2"], tuple[int, ...], strict=False) == (1, 2)
+    assert dcast.datacast(["1", 2], tuple[int, str], strict=False) == (1, "2")
+    assert dcast.datacast([], tuple[()], strict=False) == ()
+    assert dcast.datacast((), Tuple[()]) == ()
+    with pytest.raises(dcast.ValidationError):
+        dcast.datacast([1, 2], tuple[int, ...])
+    with pytest.raises(dcast.ValidationError):
+        dcast.datacast((1,), tuple[int, str])
+    with pytest.raises(dcast.ValidationError):
+        dcast.datacast("ab", tuple[str, ...], strict=False)
+
+    s = dcast.datacast(["1", "2", "1"], set[int], strict=False)
+    assert s == {1, 2} and type(s) is set
+    assert dcast.datacast(frozenset({1, 2}), set[int], strict=False) == {1, 2}
+    assert dcast.datacast([[1, 2]], set[tuple[int, ...]], strict=False) == {(1, 2)}
+    with pytest.raises(dcast.ValidationError):
+        dcast.datacast([1, 2], set[int])
+    with pytest.raises(dcast.ValidationError):
+        dcast.datacast([[1]], set, strict=False)
+    with pytest.raises(dcast.ValidationError):
+        dcast.datacast([[1]], set[list[int]], strict=False)
+
+    fs = dcast.datacast(["1", "2"], frozenset[int], strict=False)
+    assert fs == frozenset({1, 2}) and type(fs) is frozenset
+    assert dcast.datacast({1, 2}, frozenset[int], strict=False) == frozenset({1, 2})
+    with pytest.raises(dcast.ValidationError):
+        dcast.datacast({1, 2}, frozenset[int])
+    with pytest.raises(dcast.ValidationError):
+        dcast.datacast([[1]], frozenset, strict=False)
+
+
 def test_unsupported_target():
     with pytest.raises(TypeError):
-        dcast.datacast(1, set[int])
+        dcast.datacast(1, range)
 
 
 def test_dataclass_mapping_and_instance():
@@ -189,4 +259,4 @@ def test_caster():
     assert lax.datacast("42", int, strict=True, default=0) == 0
     assert strict_caster.datacast("42", int, default=None) is None
     with pytest.raises(TypeError):
-        lax.datacast(1, set[int], default=None)
+        lax.datacast(1, range, default=None)
