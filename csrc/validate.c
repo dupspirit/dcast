@@ -378,7 +378,7 @@ validate_strict(PyObject *value, const DcastSpec *spec)
 int
 dcast_validate_spec(PyObject *value, const DcastSpec *spec, DcastRules rules)
 {
-    if (rules == DCAST_RULES_NONE) {
+    if (dcast_rules_is_none(rules)) {
         return validate_strict(value, spec);
     }
 

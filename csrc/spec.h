@@ -89,6 +89,7 @@ typedef struct DcastSpec {
         } literal;
         struct {
             PyObject *cls;
+            struct DcastSpec *value_spec;
         } enum_;
         struct {
             PyObject *cls;
@@ -128,7 +129,7 @@ PyObject *dcast_py_spec_union(PyObject *self, PyObject *arg);
 PyObject *dcast_py_spec_dataclass_new(PyObject *self, PyObject *arg);
 PyObject *dcast_py_spec_dataclass_set_fields(PyObject *self, PyObject *args);
 PyObject *dcast_py_spec_literal(PyObject *self, PyObject *arg);
-PyObject *dcast_py_spec_enum(PyObject *self, PyObject *arg);
+PyObject *dcast_py_spec_enum(PyObject *self, PyObject *args);
 PyObject *dcast_py_spec_typeddict_new(PyObject *self, PyObject *arg);
 PyObject *dcast_py_spec_typeddict_set_fields(PyObject *self, PyObject *args);
 PyObject *dcast_py_spec_namedtuple_new(PyObject *self, PyObject *arg);

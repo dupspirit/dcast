@@ -200,3 +200,121 @@ def test_stdlib_in_dataclass():
         duration=timedelta(seconds=30),
     )
     assert validate(ev, Event, strict=True) is True
+
+
+def test_decimal_outbound_rules():
+    # INT_FROM_DECIMAL_EXACT
+    assert datacast(Decimal("3.0"), int, Rule.INT_FROM_DECIMAL_EXACT) == 3
+    assert datacast(Decimal("-0.0"), int, Rule.INT_FROM_DECIMAL_EXACT) == 0
+    assert datacast(Decimal("1e30"), int, Rule.INT_FROM_DECIMAL_EXACT) == 10**30
+    for bad in (Decimal("3.5"), Decimal("NaN"), Decimal("sNaN"), Decimal("Infinity")):
+        with pytest.raises(ValidationError):
+            datacast(bad, int, Rule.INT_FROM_DECIMAL_EXACT)
+
+    # INT_FROM_DECIMAL_TRUNC + precedence over EXACT
+    assert datacast(Decimal("3.7"), int, Rule.INT_FROM_DECIMAL_TRUNC) == 3
+    assert datacast(Decimal("-3.7"), int, Rule.INT_FROM_DECIMAL_TRUNC) == -3
+    assert datacast(
+        Decimal("3.7"),
+        int,
+        Rule.INT_FROM_DECIMAL_EXACT | Rule.INT_FROM_DECIMAL_TRUNC,
+    ) == 3
+    for bad in (Decimal("NaN"), Decimal("sNaN"), Decimal("Infinity"), Decimal("-Infinity")):
+        with pytest.raises(ValidationError):
+            datacast(bad, int, Rule.INT_FROM_DECIMAL_TRUNC)
+
+    # FLOAT_FROM_DECIMAL
+    assert datacast(Decimal("2.5"), float, Rule.FLOAT_FROM_DECIMAL) == 2.5
+    assert datacast(Decimal("-0"), float, Rule.FLOAT_FROM_DECIMAL) == 0.0
+    for bad in (
+        Decimal("NaN"),
+        Decimal("sNaN"),
+        Decimal("Infinity"),
+        Decimal("1e400"),
+    ):
+        with pytest.raises(ValidationError):
+            datacast(bad, float, Rule.FLOAT_FROM_DECIMAL)
+
+    # STR_FROM_NUMERIC includes Decimal
+    assert datacast(Decimal("12.30"), str, Rule.STR_FROM_NUMERIC) == "12.30"
+    assert Caster(Rule.STR_FROM_NUMERIC).validate(Decimal("12.30"), str) is True
+
+    # COMPLEX_FROM_NUMERIC & TIMEDELTA_FROM_NUMERIC accept finite Decimal
+    assert datacast(Decimal("2.5"), complex, Rule.COMPLEX_FROM_NUMERIC) == 2.5 + 0j
+    assert datacast(Decimal("1.5"), timedelta, Rule.TIMEDELTA_FROM_NUMERIC) == timedelta(seconds=1.5)
+    for bad in (Decimal("NaN"), Decimal("Infinity"), Decimal("1e400")):
+        with pytest.raises(ValidationError):
+            datacast(bad, complex, Rule.COMPLEX_FROM_NUMERIC)
+        with pytest.raises(ValidationError):
+            datacast(bad, timedelta, Rule.TIMEDELTA_FROM_NUMERIC)
+
+
+def test_str_from_uuid_and_memoryview_rules():
+    u = UUID("12345678-1234-5678-1234-567812345678")
+    assert datacast(u, str, Rule.STR_FROM_UUID) == "12345678-1234-5678-1234-567812345678"
+    with pytest.raises(ValidationError):
+        datacast(u, str, Rule.NONE)
+    assert Caster(Rule.STR_FROM_UUID).validate(u, str) is True
+
+    # memoryview -> bytes / bytearray
+    mv = memoryview(b"hello")
+    assert datacast(mv, bytes, Rule.BYTES_FROM_MEMORYVIEW) == b"hello"
+    assert datacast(mv, bytearray, Rule.BYTEARRAY_FROM_MEMORYVIEW) == bytearray(b"hello")
+    assert Caster(Rule.BYTES_FROM_MEMORYVIEW).validate(mv, bytes) is True
+    assert Caster(Rule.BYTEARRAY_FROM_MEMORYVIEW).validate(mv, bytearray) is True
+    with pytest.raises(ValidationError):
+        datacast(mv, bytes, Rule.NONE)
+    with pytest.raises(ValidationError):
+        datacast(mv, bytearray, Rule.NONE)
+
+    # Released memoryview rejected cleanly
+    mv.release()
+    with pytest.raises(ValidationError):
+        datacast(mv, bytes, Rule.BYTES_FROM_MEMORYVIEW)
+    with pytest.raises(ValidationError):
+        datacast(mv, bytearray, Rule.BYTEARRAY_FROM_MEMORYVIEW)
+
+
+def test_time_from_datetime_and_timedelta_from_str():
+    # TIME_FROM_DATETIME uses x.time() (drops date & tz)
+    dt = datetime(2025, 5, 1, 14, 30, 15, tzinfo=timezone.utc)
+    t = datacast(dt, time, Rule.TIME_FROM_DATETIME)
+    assert t == time(14, 30, 15)
+    assert t.tzinfo is None
+    with pytest.raises(ValidationError):
+        datacast(dt, time, Rule.NONE)
+    assert Caster(Rule.TIME_FROM_DATETIME).validate(dt, time) is True
+
+    # TIMEDELTA_FROM_STR: ISO-8601 durations + numeric seconds strings
+    assert datacast("PT1H30M", timedelta, Rule.TIMEDELTA_FROM_STR) == timedelta(
+        hours=1, minutes=30
+    )
+    assert datacast("  P2DT3H4M5.5S  ", timedelta, Rule.TIMEDELTA_FROM_STR) == timedelta(
+        days=2, hours=3, minutes=4, seconds=5.5
+    )
+    assert datacast("-PT10S", timedelta, Rule.TIMEDELTA_FROM_STR) == timedelta(seconds=-10)
+    assert datacast("P1W", timedelta, Rule.TIMEDELTA_FROM_STR) == timedelta(weeks=1)
+    assert datacast("pt2,5s", timedelta, Rule.TIMEDELTA_FROM_STR) == timedelta(seconds=2.5)
+    assert datacast("30", timedelta, Rule.TIMEDELTA_FROM_STR) == timedelta(seconds=30)
+    assert datacast(" -1.5 ", timedelta, Rule.TIMEDELTA_FROM_STR) == timedelta(seconds=-1.5)
+    assert Caster(Rule.TIMEDELTA_FROM_STR).validate("PT5M", timedelta) is True
+
+    for bad in (
+        "",
+        "   ",
+        "P",
+        "PT",
+        "-P",
+        "P1Y",
+        "P1M",
+        "PT1M1H",
+        "PT1S1S",
+        "PT1.S",
+        "nan",
+        "inf",
+        "-inf",
+        "not-a-duration",
+    ):
+        with pytest.raises(ValidationError):
+            datacast(bad, timedelta, Rule.TIMEDELTA_FROM_STR)
+

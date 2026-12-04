@@ -19,9 +19,12 @@ class Rule(IntFlag):
     INT_FROM_BOOL: int
     INT_FROM_FLOAT_EXACT: int
     INT_FROM_FLOAT_TRUNC: int
+    INT_FROM_DECIMAL_EXACT: int
+    INT_FROM_DECIMAL_TRUNC: int
     INT_FROM_STR: int
     FLOAT_FROM_INT: int
     FLOAT_FROM_BOOL: int
+    FLOAT_FROM_DECIMAL: int
     FLOAT_FROM_STR: int
     COMPLEX_FROM_NUMERIC: int
     COMPLEX_FROM_BOOL: int
@@ -29,10 +32,13 @@ class Rule(IntFlag):
     STR_FROM_NUMERIC: int
     STR_FROM_BOOL: int
     STR_FROM_BYTES: int
+    STR_FROM_UUID: int
     STR_FROM_ANY: int
     BYTES_FROM_BYTEARRAY: int
+    BYTES_FROM_MEMORYVIEW: int
     BYTES_FROM_STR: int
     BYTEARRAY_FROM_BYTES: int
+    BYTEARRAY_FROM_MEMORYVIEW: int
     BYTEARRAY_FROM_STR: int
     LIST_FROM_TUPLE: int
     LIST_FROM_SET: int
@@ -43,8 +49,7 @@ class Rule(IntFlag):
     TUPLE_FROM_ITER: int
     TUPLE_FROM_STR: int
     SET_FROM_ANYSET: int
-    SET_FROM_LIST: int
-    SET_FROM_TUPLE: int
+    SET_FROM_SEQ: int
     SET_FROM_ITER: int
     SET_FROM_STR: int
     DICT_FROM_MAP: int
@@ -72,7 +77,9 @@ class Rule(IntFlag):
     DATE_FROM_STR: int
     DATE_FROM_DATETIME: int
     TIME_FROM_STR: int
+    TIME_FROM_DATETIME: int
     TIMEDELTA_FROM_NUMERIC: int
+    TIMEDELTA_FROM_STR: int
 
     NONE: int
     BASIC: int

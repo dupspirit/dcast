@@ -168,7 +168,7 @@ def _compile_stdlib(target: type) -> _core.Spec | None:
         if issubclass(target, mod.date):
             return _core.spec_stdlib(_core.SPEC_DATE, target, mod.datetime)
         if issubclass(target, mod.time):
-            return _core.spec_stdlib(_core.SPEC_TIME, target)
+            return _core.spec_stdlib(_core.SPEC_TIME, target, mod.datetime)
         if issubclass(target, mod.timedelta):
             return _core.spec_stdlib(_core.SPEC_TIMEDELTA, target)
 
@@ -208,7 +208,16 @@ def compile_spec(target: Any) -> _core.Spec:
         return _compile_dataclass(target)
 
     if isinstance(target, type) and issubclass(target, enum.Enum):
-        return _core.spec_enum(target)
+        value_spec = None
+        for base in target.__mro__[1:]:
+            if base is object or issubclass(base, enum.Enum):
+                continue
+            try:
+                value_spec = compile_spec(base)
+            except TypeError:
+                pass
+            break
+        return _core.spec_enum(target, value_spec)
 
     if is_typeddict(target):
         return _compile_typeddict(target)

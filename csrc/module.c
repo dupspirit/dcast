@@ -43,7 +43,7 @@ static PyMethodDef dcast_methods[] = {
      "Populate fields on a dataclass Spec."},
     {"spec_literal", dcast_py_spec_literal, METH_O,
      "Create a Literal Spec."},
-    {"spec_enum", dcast_py_spec_enum, METH_O,
+    {"spec_enum", dcast_py_spec_enum, METH_VARARGS,
      "Create an Enum Spec."},
     {"spec_typeddict_new", dcast_py_spec_typeddict_new, METH_O,
      "Allocate an empty TypedDict Spec."},

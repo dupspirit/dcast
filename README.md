@@ -2,7 +2,7 @@
 
 Instead of relying on hidden heuristics, `dcast` exposes an explicit, composable coercion rule system (`Rule`). Each conversion is an individual `IntFlag` bit (`Rule.<TARGET>_FROM_<SOURCE>`) that can be combined with bitwise operators or chosen from built-in presets (`Rule.NONE`, `Rule.BASIC`, `Rule.EXTENDED`, `Rule.UNSAFE`, `Rule.ALL`). For reusable configurations, `Caster(rules)` stores the compiled rule mask immutably in C so every `.validate()` and `.cast()` call runs with fixed, predictable behavior.
 
-Under the hood, `dcast` is implemented as a CPython Limited API (`Py_LIMITED_API` / `abi3`, Python 3.10+) C extension. Type annotations are compiled once into cached C specifications, and all validation and casting run directly in C using a single `uint64_t` bitmask for rule checks—delivering low overhead and consistent cross-version compatibility without third-party dependencies.
+Under the hood, `dcast` is implemented as a CPython Limited API (`Py_LIMITED_API` / `abi3`, Python 3.10+) C extension. Type annotations are compiled once into cached C specifications, and all validation and casting run directly in C using a 128-bit bitmask for rule checks—delivering low overhead and consistent cross-version compatibility without third-party dependencies.
 
 **Key Goals**
 
@@ -147,20 +147,26 @@ All flags below are members of `Rule` (e.g., `Rule.BOOL_FROM_INT`).
 | **int** | `INT_FROM_BOOL` | `True` → `1`, `False` → `0` |
 | | `INT_FROM_FLOAT_EXACT` | Finite whole `float` (`3.0` → `3`; rejects `3.5`, `nan`, `inf`) |
 | | `INT_FROM_FLOAT_TRUNC` *(unsafe)* | Any finite `float` truncated toward zero (`3.7` → `3`; rejects `nan`, `inf`) |
+| | `INT_FROM_DECIMAL_EXACT` | Finite whole `Decimal` (`Decimal("3.0")` → `3`; rejects `3.5`, `NaN`, `Infinity`) |
+| | `INT_FROM_DECIMAL_TRUNC` *(unsafe)* | Any finite `Decimal` truncated toward zero (`Decimal("-3.7")` → `-3`; rejects `NaN`, `Infinity`) |
 | | `INT_FROM_STR` | Base-10 integer string via `int(s)` (trimmed) |
 | **float** | `FLOAT_FROM_INT` | `int` (non-`bool`) → `float` (rejects overflow) |
 | | `FLOAT_FROM_BOOL` | `bool` → `1.0` / `0.0` |
-| | `FLOAT_FROM_STR` | Float string via `float(s)` (trimmed) |
-| **complex** | `COMPLEX_FROM_NUMERIC` | `int` (non-`bool`) or `float` → `complex(x, 0.0)` |
+| | `FLOAT_FROM_DECIMAL` | Finite `Decimal` → `float` (rejects `NaN`, `Infinity`, and overflow) |
+| | `FLOAT_FROM_STR` | Float string via `float(s)` (trimmed; accepts `"nan"`/`"inf"`) |
+| **complex** | `COMPLEX_FROM_NUMERIC` | `int` (non-`bool`), `float`, or finite `Decimal` → `complex(x, 0.0)` |
 | | `COMPLEX_FROM_BOOL` | `bool` → `1+0j` / `0+0j` |
 | | `COMPLEX_FROM_STR` | Complex string via `complex(s)` (trimmed) |
-| **str** | `STR_FROM_NUMERIC` | `int` (non-`bool`), `float`, `complex` → `str(x)` |
+| **str** | `STR_FROM_NUMERIC` | `int` (non-`bool`), `float`, `complex`, `Decimal` → `str(x)` |
 | | `STR_FROM_BOOL` | `bool` → `"True"` / `"False"` |
 | | `STR_FROM_BYTES` | `bytes` / `bytearray` → strict UTF-8 decode |
+| | `STR_FROM_UUID` | `UUID` → `str(x)` |
 | | `STR_FROM_ANY` *(unsafe)* | Any object via `str(value)` |
 | **bytes** | `BYTES_FROM_BYTEARRAY` | `bytearray` → `bytes` |
+| | `BYTES_FROM_MEMORYVIEW` | `memoryview` → `bytes` (rejects released views) |
 | | `BYTES_FROM_STR` | `str` → UTF-8 encode |
 | **bytearray** | `BYTEARRAY_FROM_BYTES` | `bytes` → `bytearray` |
+| | `BYTEARRAY_FROM_MEMORYVIEW` | `memoryview` → `bytearray` (rejects released views) |
 | | `BYTEARRAY_FROM_STR` | `str` → UTF-8 encode |
 | **list** | `LIST_FROM_TUPLE` | `tuple` → `list` |
 | | `LIST_FROM_SET` | `set` / `frozenset` → `list` |
@@ -171,8 +177,7 @@ All flags below are members of `Rule` (e.g., `Rule.BOOL_FROM_INT`).
 | | `TUPLE_FROM_ITER` | Any iterable (excl. `str`, `bytes`, `bytearray`, `Mapping`) → `tuple` |
 | | `TUPLE_FROM_STR` *(unsafe)* | `str` → `tuple(s)` (1-char strings) |
 | **set / frozenset** | `SET_FROM_ANYSET` | `set` ↔ `frozenset` |
-| | `SET_FROM_LIST` | `list` → `set` / `frozenset` |
-| | `SET_FROM_TUPLE` | `tuple` → `set` / `frozenset` |
+| | `SET_FROM_SEQ` | `list` or `tuple` → `set` / `frozenset` |
 | | `SET_FROM_ITER` | Any iterable (excl. `str`, `bytes`, `bytearray`, `Mapping`) → `set` / `frozenset` |
 | | `SET_FROM_STR` *(unsafe)* | `str` → `set(s)` / `frozenset(s)` |
 | **dict / TypedDict** | `DICT_FROM_MAP` | Any `collections.abc.Mapping` → `dict` |
@@ -180,14 +185,13 @@ All flags below are members of `Rule` (e.g., `Rule.BOOL_FROM_INT`).
 | **dataclass** | `DATACLASS_FROM_MAP` | `dict` or `Mapping` → dataclass (keyword fields) |
 | | `DATACLASS_FROM_SEQ` | `list` or `tuple` → dataclass (positional non-`kw_only` fields) |
 | | `DATACLASS_FROM_ITER` | Any iterable (excl. `str`, `bytes`, `bytearray`, `Mapping`) → dataclass (positional non-`kw_only` fields) |
-| **Enum** | `ENUM_FROM_VALUE` | Member value via `EnumCls(value)` |
+| **Enum** | `ENUM_FROM_VALUE` | Member value via `EnumCls(value)` (for typed enums like `IntEnum`/`StrEnum`, coerces `value` through the mixin type under active rules first) |
 | | `ENUM_FROM_NAME` | Member name string via `EnumCls[name]` |
 | **NamedTuple** | `NAMEDTUPLE_FROM_MAP` | `dict` or `Mapping` → NamedTuple (keyword fields) |
 | | `NAMEDTUPLE_FROM_SEQ` | `list` or `tuple` → NamedTuple (positional fields) |
 | | `NAMEDTUPLE_FROM_ITER` | Any iterable (excl. `str`, `bytes`, `bytearray`, `Mapping`) → NamedTuple (positional fields) |
-| **TypedDict / dataclass / NamedTuple** | `IGNORE_EXTRA_KEYS` | Ignore unknown keys in mapping inputs (otherwise rejected first before field validation) |
 | **Decimal** | `DECIMAL_FROM_INT` | `int` (non-`bool`) → `Decimal(x)` |
-| | `DECIMAL_FROM_STR` | Trimmed `str` → `Decimal(s)` |
+| | `DECIMAL_FROM_STR` | Trimmed `str` → `Decimal(s)` (accepts `"NaN"`/`"Infinity"`) |
 | | `DECIMAL_FROM_FLOAT` | Finite `float` → `Decimal(str(x))` |
 | | `DECIMAL_FROM_BOOL` | `bool` → `Decimal(1)` / `Decimal(0)` |
 | **UUID** | `UUID_FROM_STR` | Trimmed `str` → `UUID(s)` |
@@ -195,22 +199,30 @@ All flags below are members of `Rule` (e.g., `Rule.BOOL_FROM_INT`).
 | | `UUID_FROM_INT` | 128-bit non-negative `int` (non-`bool`) → `UUID(int=x)` |
 | **Path / PurePath** | `PATH_FROM_STR` | `str` → `Path(s)` |
 | **datetime** | `DATETIME_FROM_STR` | Trimmed ISO-8601 `str` → `datetime.fromisoformat(s)` |
-| | `DATETIME_FROM_DATE` | `date` (non-`datetime`) → `datetime(y, m, d)` |
-| | `DATETIME_FROM_TIMESTAMP` | Finite `int` / `float` (non-`bool`) → `datetime.fromtimestamp(x, tz=timezone.utc)` |
+| | `DATETIME_FROM_DATE` | `date` (non-`datetime`) → naive `datetime(y, m, d)` |
+| | `DATETIME_FROM_TIMESTAMP` | Finite `int` / `float` (non-`bool`) → UTC-aware `datetime.fromtimestamp(x, tz=timezone.utc)` |
 | **date** | `DATE_FROM_STR` | Trimmed ISO-8601 `str` → `date.fromisoformat(s)` |
 | | `DATE_FROM_DATETIME` | `datetime` → `x.date()` (drops time & tz) |
 | **time** | `TIME_FROM_STR` | Trimmed ISO-8601 `str` → `time.fromisoformat(s)` |
-| **timedelta** | `TIMEDELTA_FROM_NUMERIC` | Finite `int` / `float` (non-`bool`) seconds → `timedelta(seconds=x)` |
+| | `TIME_FROM_DATETIME` | `datetime` → `x.time()` (drops date & tz) |
+| **timedelta** | `TIMEDELTA_FROM_NUMERIC` | Finite `int`, `float`, or `Decimal` (non-`bool`) seconds → `timedelta(seconds=x)` |
+| | `TIMEDELTA_FROM_STR` | Trimmed ISO-8601 duration (excl. `Y`/`M`) or finite numeric seconds `str` → `timedelta` |
+
+#### Policy Flags
+
+| Applies To | Flag | Behavior |
+|---|---|---|
+| **TypedDict / dataclass / NamedTuple** | `IGNORE_EXTRA_KEYS` | Ignore unknown keys in mapping inputs (otherwise rejected first before field validation) |
 
 ### Rule Presets
 
 - **`Rule.NONE`** (`0`): Exact types only (strict mode).
 - **`Rule.BASIC`** *(default for `datacast`)*:
-  `BOOL_FROM_INT | BOOL_FROM_STR | INT_FROM_BOOL | INT_FROM_FLOAT_EXACT | INT_FROM_STR | FLOAT_FROM_INT | FLOAT_FROM_STR | COMPLEX_FROM_NUMERIC | COMPLEX_FROM_STR | STR_FROM_NUMERIC | STR_FROM_BYTES | BYTES_FROM_BYTEARRAY | BYTES_FROM_STR | BYTEARRAY_FROM_BYTES | BYTEARRAY_FROM_STR | LIST_FROM_TUPLE | TUPLE_FROM_LIST | SET_FROM_ANYSET | SET_FROM_LIST | SET_FROM_TUPLE | DICT_FROM_MAP | DATACLASS_FROM_MAP | DATACLASS_FROM_SEQ | ENUM_FROM_VALUE | NAMEDTUPLE_FROM_MAP | NAMEDTUPLE_FROM_SEQ | DECIMAL_FROM_INT | DECIMAL_FROM_STR | UUID_FROM_STR | UUID_FROM_BYTES | PATH_FROM_STR | DATETIME_FROM_STR | DATE_FROM_STR | TIME_FROM_STR | TIMEDELTA_FROM_NUMERIC`
+  `BOOL_FROM_INT | BOOL_FROM_STR | INT_FROM_BOOL | INT_FROM_FLOAT_EXACT | INT_FROM_DECIMAL_EXACT | INT_FROM_STR | FLOAT_FROM_INT | FLOAT_FROM_STR | COMPLEX_FROM_NUMERIC | COMPLEX_FROM_STR | STR_FROM_NUMERIC | STR_FROM_BYTES | STR_FROM_UUID | BYTES_FROM_BYTEARRAY | BYTES_FROM_MEMORYVIEW | BYTES_FROM_STR | BYTEARRAY_FROM_BYTES | BYTEARRAY_FROM_MEMORYVIEW | BYTEARRAY_FROM_STR | LIST_FROM_TUPLE | TUPLE_FROM_LIST | SET_FROM_ANYSET | SET_FROM_SEQ | DICT_FROM_MAP | DATACLASS_FROM_MAP | DATACLASS_FROM_SEQ | ENUM_FROM_VALUE | NAMEDTUPLE_FROM_MAP | NAMEDTUPLE_FROM_SEQ | DECIMAL_FROM_INT | DECIMAL_FROM_STR | UUID_FROM_STR | UUID_FROM_BYTES | PATH_FROM_STR | DATETIME_FROM_STR | DATE_FROM_STR | TIME_FROM_STR | TIMEDELTA_FROM_NUMERIC | TIMEDELTA_FROM_STR`
 - **`Rule.EXTENDED`**:
-  `BASIC | FLOAT_FROM_BOOL | COMPLEX_FROM_BOOL | STR_FROM_BOOL | LIST_FROM_SET | LIST_FROM_ITER | TUPLE_FROM_SET | TUPLE_FROM_ITER | SET_FROM_ITER | DICT_FROM_ITER | DATACLASS_FROM_ITER | ENUM_FROM_NAME | NAMEDTUPLE_FROM_ITER | IGNORE_EXTRA_KEYS | DECIMAL_FROM_FLOAT | DECIMAL_FROM_BOOL | UUID_FROM_INT | DATETIME_FROM_DATE | DATETIME_FROM_TIMESTAMP | DATE_FROM_DATETIME`
+  `BASIC | FLOAT_FROM_BOOL | FLOAT_FROM_DECIMAL | COMPLEX_FROM_BOOL | STR_FROM_BOOL | LIST_FROM_SET | LIST_FROM_ITER | TUPLE_FROM_SET | TUPLE_FROM_ITER | SET_FROM_ITER | DICT_FROM_ITER | DATACLASS_FROM_ITER | ENUM_FROM_NAME | NAMEDTUPLE_FROM_ITER | IGNORE_EXTRA_KEYS | DECIMAL_FROM_FLOAT | DECIMAL_FROM_BOOL | UUID_FROM_INT | DATETIME_FROM_DATE | DATETIME_FROM_TIMESTAMP | DATE_FROM_DATETIME | TIME_FROM_DATETIME`
 - **`Rule.UNSAFE`**:
-  `BOOL_FROM_ANY | INT_FROM_FLOAT_TRUNC | STR_FROM_ANY | LIST_FROM_STR | TUPLE_FROM_STR | SET_FROM_STR`
+  `BOOL_FROM_ANY | INT_FROM_FLOAT_TRUNC | INT_FROM_DECIMAL_TRUNC | STR_FROM_ANY | LIST_FROM_STR | TUPLE_FROM_STR | SET_FROM_STR`
 - **`Rule.ALL`**:
   `EXTENDED | UNSAFE`
 
@@ -234,14 +246,14 @@ Specific rules parse `0`/`1` and `"true"`/`"false"`/`"1"`/`"0"` semantically (e.
 
 ### `int`
 
-Truncation is a strict superset of exact whole-float conversion, so enabling both truncates any finite `float` toward zero (`3.7` → `3`).
+Truncation is a strict superset of exact whole-number conversion, so enabling both truncates any finite `float` or `Decimal` toward zero (`3.7` → `3`).
 
-1. `INT_FROM_FLOAT_TRUNC`
-2. `INT_FROM_FLOAT_EXACT`
+1. `INT_FROM_FLOAT_TRUNC` / `INT_FROM_DECIMAL_TRUNC`
+2. `INT_FROM_FLOAT_EXACT` / `INT_FROM_DECIMAL_EXACT`
 
 ### `Enum`
 
-Value lookup runs before name lookup. If `EnumCls(value)` raises `ValueError` or `TypeError`, `str` inputs fall through to `ENUM_FROM_NAME`.
+Value lookup runs before name lookup. For typed enums with a value mixin (such as `IntEnum`, `StrEnum`, `IntFlag`), `value` is coerced through the mixin type under the active rules before `EnumCls(...)` lookup. If value coercion or lookup fails, `str` inputs fall through to `ENUM_FROM_NAME`.
 
 1. `ENUM_FROM_VALUE`
 2. `ENUM_FROM_NAME`

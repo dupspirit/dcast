@@ -64,6 +64,7 @@ spec_dealloc(PyObject *obj)
             break;
         case SPEC_ENUM:
             Py_XDECREF(self->data.enum_.cls);
+            Py_XDECREF(self->data.enum_.value_spec);
             break;
         case SPEC_TYPEDDICT:
             Py_XDECREF(self->data.typeddict.cls);
@@ -537,19 +538,33 @@ dcast_py_spec_literal(PyObject *self, PyObject *arg)
 }
 
 PyObject *
-dcast_py_spec_enum(PyObject *self, PyObject *arg)
+dcast_py_spec_enum(PyObject *self, PyObject *args)
 {
     (void)self;
-    if (!PyType_Check(arg)) {
+    PyObject *cls = NULL;
+    PyObject *value_spec = NULL;
+    if (!PyArg_ParseTuple(args, "O|O", &cls, &value_spec)) {
+        return NULL;
+    }
+    if (!PyType_Check(cls)) {
         PyErr_SetString(PyExc_TypeError, "enum target must be a type");
+        return NULL;
+    }
+    if (value_spec == Py_None) {
+        value_spec = NULL;
+    }
+    if (value_spec != NULL && !is_spec_object(value_spec)) {
+        PyErr_SetString(PyExc_TypeError, "enum value_spec must be a Spec or None");
         return NULL;
     }
     DcastSpec *spec = spec_alloc(SPEC_ENUM);
     if (spec == NULL) {
         return NULL;
     }
-    Py_INCREF(arg);
-    spec->data.enum_.cls = arg;
+    Py_INCREF(cls);
+    Py_XINCREF(value_spec);
+    spec->data.enum_.cls = cls;
+    spec->data.enum_.value_spec = (DcastSpec *)value_spec;
     return (PyObject *)spec;
 }
 
@@ -751,6 +766,10 @@ dcast_py_spec_stdlib(PyObject *self, PyObject *args)
     }
     if (kind == SPEC_DATE && aux1 == NULL) {
         PyErr_SetString(PyExc_TypeError, "date spec requires datetime_cls");
+        return NULL;
+    }
+    if (kind == SPEC_TIME && aux1 == NULL) {
+        PyErr_SetString(PyExc_TypeError, "time spec requires datetime_cls");
         return NULL;
     }
 

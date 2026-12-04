@@ -150,6 +150,20 @@ def test_enum():
     _assert_aligned("RED", Color, Rule.BASIC, False)
     _assert_aligned("unknown", Color, Rule.BASIC, False)
 
+    # Typed Enum value coercion via mixin spec under ENUM_FROM_VALUE
+    assert datacast("200", Status, Rule.ENUM_FROM_VALUE | Rule.INT_FROM_STR) is Status.OK
+    assert datacast(200.0, Status, Rule.ENUM_FROM_VALUE | Rule.INT_FROM_FLOAT_EXACT) is Status.OK
+    _assert_aligned("200", Status, Rule.ENUM_FROM_VALUE, False)
+    # bool vs int invariant preserved on IntEnum
+    class Bit(IntEnum):
+        OFF = 0
+        ON = 1
+
+    _assert_aligned(True, Bit, Rule.ENUM_FROM_VALUE, False)
+    assert datacast(True, Bit, Rule.ENUM_FROM_VALUE | Rule.INT_FROM_BOOL) is Bit.ON
+    # String non-int still falls through to ENUM_FROM_NAME
+    assert datacast("OK", Status, Rule.ENUM_FROM_VALUE | Rule.ENUM_FROM_NAME | Rule.INT_FROM_STR) is Status.OK
+
     # ENUM_FROM_NAME (in EXTENDED)
     assert datacast("RED", Color, Rule.ENUM_FROM_NAME) is Color.RED
     assert datacast("OK", Status, Rule.EXTENDED) is Status.OK

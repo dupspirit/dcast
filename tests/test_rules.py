@@ -100,8 +100,8 @@ def test_collection_and_iter_exclusions():
 
     # set / frozenset
     assert datacast(frozenset({1, 2}), set[int], Rule.SET_FROM_ANYSET) == {1, 2}
-    assert datacast([1, 2], set[int], Rule.SET_FROM_LIST) == {1, 2}
-    assert datacast((1, 2), frozenset[int], Rule.SET_FROM_TUPLE) == frozenset({1, 2})
+    assert datacast([1, 2], set[int], Rule.SET_FROM_SEQ) == {1, 2}
+    assert datacast((1, 2), frozenset[int], Rule.SET_FROM_SEQ) == frozenset({1, 2})
     assert datacast(range(3), set[int], Rule.SET_FROM_ITER) == {0, 1, 2}
     assert datacast("aba", set[str], Rule.SET_FROM_STR) == {"a", "b"}
     for bad in ("ab", b"ab", {"a": 1}):
@@ -152,8 +152,12 @@ def test_rule_composition_and_validation():
         datacast(1, int, "INT_FROM_STR")  # type: ignore[arg-type]
     with pytest.raises(ValueError):
         datacast(1, int, -1)
-    with pytest.raises(ValueError):
-        datacast(1, int, 1 << 60)
+    with pytest.raises(ValueError, match="Unknown rule bit"):
+        datacast(1, int, 1 << 67)
+    with pytest.raises(ValueError, match="Unknown rule bit"):
+        datacast(1, int, 1 << 127)
+    with pytest.raises(ValueError, match="out of range"):
+        datacast(1, int, 1 << 128)
 
 
 def test_caster_immutability_and_alignment():
