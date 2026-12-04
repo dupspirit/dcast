@@ -182,6 +182,103 @@ validate_dataclass(PyObject *value, const DcastSpec *spec)
     return 0;
 }
 
+int
+dcast_literal_matches(PyObject *value, const DcastSpec *spec)
+{
+    Py_ssize_t count = spec->data.literal.count;
+    PyObject **values = spec->data.literal.values;
+    for (Py_ssize_t i = 0; i < count; i++) {
+        PyObject *choice = values[i];
+        if (Py_TYPE(value) != Py_TYPE(choice)) {
+            continue;
+        }
+        if (value == choice) {
+            return 1;
+        }
+        int eq = PyObject_RichCompareBool(value, choice, Py_EQ);
+        if (eq != 0) {
+            return eq;
+        }
+    }
+    return 0;
+}
+
+static int
+validate_typeddict(PyObject *value, const DcastSpec *spec)
+{
+    if (!PyDict_Check(value)) {
+        return 0;
+    }
+    const DcastTypedDictField *fields = spec->data.typeddict.fields;
+    Py_ssize_t count = spec->data.typeddict.count;
+
+    /* First precedence: reject unexpected keys in strict mode (IGNORE_EXTRA_KEYS off). */
+    PyObject *k = NULL;
+    PyObject *v = NULL;
+    Py_ssize_t pos = 0;
+    while (PyDict_Next(value, &pos, &k, &v)) {
+        int found = 0;
+        for (Py_ssize_t i = 0; i < count; i++) {
+            int eq = PyObject_RichCompareBool(k, fields[i].name, Py_EQ);
+            if (eq < 0) {
+                return -1;
+            }
+            if (eq) {
+                found = 1;
+                break;
+            }
+        }
+        if (!found) {
+            return 0;
+        }
+    }
+
+    for (Py_ssize_t i = 0; i < count; i++) {
+        PyObject *item = PyDict_GetItemWithError(value, fields[i].name);
+        if (item == NULL) {
+            if (PyErr_Occurred()) {
+                return -1;
+            }
+            if (fields[i].required) {
+                return 0;
+            }
+            continue;
+        }
+        int ok = validate_strict(item, fields[i].spec);
+        if (ok <= 0) {
+            return ok;
+        }
+    }
+    return 1;
+}
+
+static int
+validate_namedtuple(PyObject *value, const DcastSpec *spec)
+{
+    PyObject *cls = spec->data.namedtuple.cls;
+    const DcastField *fields = spec->data.namedtuple.fields;
+    Py_ssize_t count = spec->data.namedtuple.count;
+
+    int is_inst = PyObject_IsInstance(value, cls);
+    if (is_inst <= 0) {
+        return is_inst;
+    }
+    if (!PyTuple_Check(value) || PyTuple_Size(value) != count) {
+        return 0;
+    }
+    for (Py_ssize_t i = 0; i < count; i++) {
+        PyObject *item = PyTuple_GetItem(value, i);
+        if (item == NULL) {
+            return -1;
+        }
+        int ok = validate_strict(item, fields[i].spec);
+        if (ok <= 0) {
+            return ok;
+        }
+    }
+    return 1;
+}
+
 static int
 validate_strict(PyObject *value, const DcastSpec *spec)
 {
@@ -242,6 +339,36 @@ validate_strict(PyObject *value, const DcastSpec *spec)
         case SPEC_DATACLASS:
             result = validate_dataclass(value, spec);
             break;
+        case SPEC_LITERAL:
+            result = dcast_literal_matches(value, spec);
+            break;
+        case SPEC_ENUM:
+            result = PyObject_IsInstance(value, spec->data.enum_.cls);
+            break;
+        case SPEC_TYPEDDICT:
+            result = validate_typeddict(value, spec);
+            break;
+        case SPEC_NAMEDTUPLE:
+            result = validate_namedtuple(value, spec);
+            break;
+        case SPEC_DECIMAL:
+        case SPEC_UUID:
+        case SPEC_PATH:
+        case SPEC_DATETIME:
+        case SPEC_TIME:
+        case SPEC_TIMEDELTA:
+            result = PyObject_IsInstance(value, spec->data.stdlib.cls);
+            break;
+        case SPEC_DATE: {
+            int is_date = PyObject_IsInstance(value, spec->data.stdlib.cls);
+            if (is_date <= 0) {
+                result = is_date;
+            } else {
+                int is_dt = PyObject_IsInstance(value, spec->data.stdlib.aux1);
+                result = (is_dt < 0) ? -1 : !is_dt;
+            }
+            break;
+        }
     }
 
     Py_LeaveRecursiveCall();

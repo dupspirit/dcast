@@ -221,6 +221,74 @@ format_spec_name(const DcastSpec *spec, int depth)
             PyErr_Clear();
             return PyUnicode_FromString("dataclass");
         }
+        case SPEC_LITERAL: {
+            Py_ssize_t count = spec->data.literal.count;
+            PyObject *parts = PyList_New(count);
+            if (parts == NULL) {
+                return NULL;
+            }
+            for (Py_ssize_t i = 0; i < count; i++) {
+                PyObject *p = format_value_repr(
+                    spec->data.literal.values[i], DCAST_KEY_REPR_MAX);
+                if (p == NULL) {
+                    Py_DECREF(parts);
+                    return NULL;
+                }
+                PyList_SetItem(parts, i, p);
+            }
+            PyObject *sep = PyUnicode_FromString(", ");
+            if (sep == NULL) {
+                Py_DECREF(parts);
+                return NULL;
+            }
+            PyObject *joined = PyUnicode_Join(sep, parts);
+            Py_DECREF(sep);
+            Py_DECREF(parts);
+            if (joined == NULL) {
+                return NULL;
+            }
+            PyObject *res = PyUnicode_FromFormat("Literal[%U]", joined);
+            Py_DECREF(joined);
+            return res;
+        }
+        case SPEC_ENUM: {
+            PyObject *name = PyObject_GetAttrString(spec->data.enum_.cls, "__name__");
+            if (name != NULL) {
+                return name;
+            }
+            PyErr_Clear();
+            return PyUnicode_FromString("Enum");
+        }
+        case SPEC_TYPEDDICT: {
+            PyObject *name = PyObject_GetAttrString(spec->data.typeddict.cls, "__name__");
+            if (name != NULL) {
+                return name;
+            }
+            PyErr_Clear();
+            return PyUnicode_FromString("TypedDict");
+        }
+        case SPEC_NAMEDTUPLE: {
+            PyObject *name = PyObject_GetAttrString(spec->data.namedtuple.cls, "__name__");
+            if (name != NULL) {
+                return name;
+            }
+            PyErr_Clear();
+            return PyUnicode_FromString("NamedTuple");
+        }
+        case SPEC_DECIMAL:
+        case SPEC_UUID:
+        case SPEC_PATH:
+        case SPEC_DATETIME:
+        case SPEC_DATE:
+        case SPEC_TIME:
+        case SPEC_TIMEDELTA: {
+            PyObject *name = PyObject_GetAttrString(spec->data.stdlib.cls, "__name__");
+            if (name != NULL) {
+                return name;
+            }
+            PyErr_Clear();
+            return PyUnicode_FromString("value");
+        }
     }
     return PyUnicode_FromString("value");
 }

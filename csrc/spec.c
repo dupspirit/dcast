@@ -54,6 +54,48 @@ spec_dealloc(PyObject *obj)
                 PyMem_Free(self->data.dataclass.fields);
             }
             break;
+        case SPEC_LITERAL:
+            if (self->data.literal.values != NULL) {
+                for (Py_ssize_t i = 0; i < self->data.literal.count; i++) {
+                    Py_XDECREF(self->data.literal.values[i]);
+                }
+                PyMem_Free(self->data.literal.values);
+            }
+            break;
+        case SPEC_ENUM:
+            Py_XDECREF(self->data.enum_.cls);
+            break;
+        case SPEC_TYPEDDICT:
+            Py_XDECREF(self->data.typeddict.cls);
+            if (self->data.typeddict.fields != NULL) {
+                for (Py_ssize_t i = 0; i < self->data.typeddict.count; i++) {
+                    Py_XDECREF(self->data.typeddict.fields[i].name);
+                    Py_XDECREF(self->data.typeddict.fields[i].spec);
+                }
+                PyMem_Free(self->data.typeddict.fields);
+            }
+            break;
+        case SPEC_NAMEDTUPLE:
+            Py_XDECREF(self->data.namedtuple.cls);
+            if (self->data.namedtuple.fields != NULL) {
+                for (Py_ssize_t i = 0; i < self->data.namedtuple.count; i++) {
+                    Py_XDECREF(self->data.namedtuple.fields[i].name);
+                    Py_XDECREF(self->data.namedtuple.fields[i].spec);
+                }
+                PyMem_Free(self->data.namedtuple.fields);
+            }
+            break;
+        case SPEC_DECIMAL:
+        case SPEC_UUID:
+        case SPEC_PATH:
+        case SPEC_DATETIME:
+        case SPEC_DATE:
+        case SPEC_TIME:
+        case SPEC_TIMEDELTA:
+            Py_XDECREF(self->data.stdlib.cls);
+            Py_XDECREF(self->data.stdlib.aux1);
+            Py_XDECREF(self->data.stdlib.aux2);
+            break;
         default:
             break;
     }
@@ -145,7 +187,14 @@ dcast_spec_init(PyObject *module)
         PyModule_AddIntConstant(module, "SPEC_STR", SPEC_STR) < 0 ||
         PyModule_AddIntConstant(module, "SPEC_BYTES", SPEC_BYTES) < 0 ||
         PyModule_AddIntConstant(module, "SPEC_BYTEARRAY", SPEC_BYTEARRAY) < 0 ||
-        PyModule_AddIntConstant(module, "SPEC_COMPLEX", SPEC_COMPLEX) < 0) {
+        PyModule_AddIntConstant(module, "SPEC_COMPLEX", SPEC_COMPLEX) < 0 ||
+        PyModule_AddIntConstant(module, "SPEC_DECIMAL", SPEC_DECIMAL) < 0 ||
+        PyModule_AddIntConstant(module, "SPEC_UUID", SPEC_UUID) < 0 ||
+        PyModule_AddIntConstant(module, "SPEC_PATH", SPEC_PATH) < 0 ||
+        PyModule_AddIntConstant(module, "SPEC_DATETIME", SPEC_DATETIME) < 0 ||
+        PyModule_AddIntConstant(module, "SPEC_DATE", SPEC_DATE) < 0 ||
+        PyModule_AddIntConstant(module, "SPEC_TIME", SPEC_TIME) < 0 ||
+        PyModule_AddIntConstant(module, "SPEC_TIMEDELTA", SPEC_TIMEDELTA) < 0) {
         return -1;
     }
 
@@ -448,6 +497,274 @@ dcast_py_spec_dataclass_set_fields(PyObject *self, PyObject *args)
     spec->data.dataclass.fields = fields;
     spec->data.dataclass.count = count;
     Py_RETURN_NONE;
+}
+
+PyObject *
+dcast_py_spec_literal(PyObject *self, PyObject *arg)
+{
+    (void)self;
+    if (!PyTuple_Check(arg)) {
+        PyErr_SetString(PyExc_TypeError, "literal values must be a tuple");
+        return NULL;
+    }
+    Py_ssize_t count = PyTuple_Size(arg);
+    if (count <= 0) {
+        PyErr_SetString(PyExc_ValueError, "literal must have at least one value");
+        return NULL;
+    }
+
+    PyObject **values = PyMem_Malloc((size_t)count * sizeof(PyObject *));
+    if (values == NULL) {
+        return PyErr_NoMemory();
+    }
+    for (Py_ssize_t i = 0; i < count; i++) {
+        PyObject *item = PyTuple_GetItem(arg, i);
+        Py_INCREF(item);
+        values[i] = item;
+    }
+
+    DcastSpec *spec = spec_alloc(SPEC_LITERAL);
+    if (spec == NULL) {
+        for (Py_ssize_t i = 0; i < count; i++) {
+            Py_DECREF(values[i]);
+        }
+        PyMem_Free(values);
+        return NULL;
+    }
+    spec->data.literal.values = values;
+    spec->data.literal.count = count;
+    return (PyObject *)spec;
+}
+
+PyObject *
+dcast_py_spec_enum(PyObject *self, PyObject *arg)
+{
+    (void)self;
+    if (!PyType_Check(arg)) {
+        PyErr_SetString(PyExc_TypeError, "enum target must be a type");
+        return NULL;
+    }
+    DcastSpec *spec = spec_alloc(SPEC_ENUM);
+    if (spec == NULL) {
+        return NULL;
+    }
+    Py_INCREF(arg);
+    spec->data.enum_.cls = arg;
+    return (PyObject *)spec;
+}
+
+PyObject *
+dcast_py_spec_typeddict_new(PyObject *self, PyObject *arg)
+{
+    (void)self;
+    if (!PyType_Check(arg)) {
+        PyErr_SetString(PyExc_TypeError, "TypedDict target must be a type");
+        return NULL;
+    }
+    DcastSpec *spec = spec_alloc(SPEC_TYPEDDICT);
+    if (spec == NULL) {
+        return NULL;
+    }
+    Py_INCREF(arg);
+    spec->data.typeddict.cls = arg;
+    spec->data.typeddict.fields = NULL;
+    spec->data.typeddict.count = 0;
+    return (PyObject *)spec;
+}
+
+PyObject *
+dcast_py_spec_typeddict_set_fields(PyObject *self, PyObject *args)
+{
+    (void)self;
+    PyObject *spec_obj = NULL;
+    PyObject *fields_tuple = NULL;
+    if (!PyArg_ParseTuple(args, "OO", &spec_obj, &fields_tuple)) {
+        return NULL;
+    }
+    if (!is_spec_object(spec_obj) || ((DcastSpec *)spec_obj)->kind != SPEC_TYPEDDICT) {
+        PyErr_SetString(PyExc_TypeError, "first argument must be a TypedDict Spec");
+        return NULL;
+    }
+    if (!PyTuple_Check(fields_tuple)) {
+        PyErr_SetString(PyExc_TypeError, "fields must be a tuple");
+        return NULL;
+    }
+
+    DcastSpec *spec = (DcastSpec *)spec_obj;
+    Py_ssize_t count = PyTuple_Size(fields_tuple);
+    DcastTypedDictField *fields = NULL;
+    if (count > 0) {
+        fields = PyMem_Malloc((size_t)count * sizeof(DcastTypedDictField));
+        if (fields == NULL) {
+            return PyErr_NoMemory();
+        }
+    }
+
+    for (Py_ssize_t i = 0; i < count; i++) {
+        PyObject *entry = PyTuple_GetItem(fields_tuple, i);
+        PyObject *name = NULL;
+        PyObject *field_spec = NULL;
+        int required = 0;
+        if (!PyTuple_Check(entry) ||
+            !PyArg_ParseTuple(entry, "OOp", &name, &field_spec, &required) ||
+            !PyUnicode_Check(name) ||
+            !is_spec_object(field_spec)) {
+            if (!PyErr_Occurred()) {
+                PyErr_SetString(PyExc_TypeError,
+                                "TypedDict field entry must be (str, Spec, bool)");
+            }
+            for (Py_ssize_t j = 0; j < i; j++) {
+                Py_DECREF(fields[j].name);
+                Py_DECREF(fields[j].spec);
+            }
+            PyMem_Free(fields);
+            return NULL;
+        }
+        Py_INCREF(name);
+        Py_INCREF(field_spec);
+        fields[i].name = name;
+        fields[i].spec = (DcastSpec *)field_spec;
+        fields[i].required = required;
+    }
+
+    if (spec->data.typeddict.fields != NULL) {
+        for (Py_ssize_t i = 0; i < spec->data.typeddict.count; i++) {
+            Py_DECREF(spec->data.typeddict.fields[i].name);
+            Py_DECREF(spec->data.typeddict.fields[i].spec);
+        }
+        PyMem_Free(spec->data.typeddict.fields);
+    }
+    spec->data.typeddict.fields = fields;
+    spec->data.typeddict.count = count;
+    Py_RETURN_NONE;
+}
+
+PyObject *
+dcast_py_spec_namedtuple_new(PyObject *self, PyObject *arg)
+{
+    (void)self;
+    if (!PyType_Check(arg)) {
+        PyErr_SetString(PyExc_TypeError, "NamedTuple target must be a type");
+        return NULL;
+    }
+    DcastSpec *spec = spec_alloc(SPEC_NAMEDTUPLE);
+    if (spec == NULL) {
+        return NULL;
+    }
+    Py_INCREF(arg);
+    spec->data.namedtuple.cls = arg;
+    spec->data.namedtuple.fields = NULL;
+    spec->data.namedtuple.count = 0;
+    return (PyObject *)spec;
+}
+
+PyObject *
+dcast_py_spec_namedtuple_set_fields(PyObject *self, PyObject *args)
+{
+    (void)self;
+    PyObject *spec_obj = NULL;
+    PyObject *fields_tuple = NULL;
+    if (!PyArg_ParseTuple(args, "OO", &spec_obj, &fields_tuple)) {
+        return NULL;
+    }
+    if (!is_spec_object(spec_obj) || ((DcastSpec *)spec_obj)->kind != SPEC_NAMEDTUPLE) {
+        PyErr_SetString(PyExc_TypeError, "first argument must be a NamedTuple Spec");
+        return NULL;
+    }
+    if (!PyTuple_Check(fields_tuple)) {
+        PyErr_SetString(PyExc_TypeError, "fields must be a tuple");
+        return NULL;
+    }
+
+    DcastSpec *spec = (DcastSpec *)spec_obj;
+    Py_ssize_t count = PyTuple_Size(fields_tuple);
+    DcastField *fields = NULL;
+    if (count > 0) {
+        fields = PyMem_Malloc((size_t)count * sizeof(DcastField));
+        if (fields == NULL) {
+            return PyErr_NoMemory();
+        }
+    }
+
+    for (Py_ssize_t i = 0; i < count; i++) {
+        PyObject *entry = PyTuple_GetItem(fields_tuple, i);
+        PyObject *name = NULL;
+        PyObject *field_spec = NULL;
+        int has_default = 0;
+        if (!PyTuple_Check(entry) ||
+            !PyArg_ParseTuple(entry, "OOp", &name, &field_spec, &has_default) ||
+            !PyUnicode_Check(name) ||
+            !is_spec_object(field_spec)) {
+            if (!PyErr_Occurred()) {
+                PyErr_SetString(PyExc_TypeError,
+                                "NamedTuple field entry must be (str, Spec, bool)");
+            }
+            for (Py_ssize_t j = 0; j < i; j++) {
+                Py_DECREF(fields[j].name);
+                Py_DECREF(fields[j].spec);
+            }
+            PyMem_Free(fields);
+            return NULL;
+        }
+        Py_INCREF(name);
+        Py_INCREF(field_spec);
+        fields[i].name = name;
+        fields[i].spec = (DcastSpec *)field_spec;
+        fields[i].has_default = has_default;
+        fields[i].kw_only = 0;
+    }
+
+    if (spec->data.namedtuple.fields != NULL) {
+        for (Py_ssize_t i = 0; i < spec->data.namedtuple.count; i++) {
+            Py_DECREF(spec->data.namedtuple.fields[i].name);
+            Py_DECREF(spec->data.namedtuple.fields[i].spec);
+        }
+        PyMem_Free(spec->data.namedtuple.fields);
+    }
+    spec->data.namedtuple.fields = fields;
+    spec->data.namedtuple.count = count;
+    Py_RETURN_NONE;
+}
+
+PyObject *
+dcast_py_spec_stdlib(PyObject *self, PyObject *args)
+{
+    (void)self;
+    int kind = 0;
+    PyObject *cls = NULL;
+    PyObject *aux1 = NULL;
+    PyObject *aux2 = NULL;
+    if (!PyArg_ParseTuple(args, "iO|OO", &kind, &cls, &aux1, &aux2)) {
+        return NULL;
+    }
+    if (kind < SPEC_DECIMAL || kind > SPEC_TIMEDELTA) {
+        PyErr_SetString(PyExc_ValueError, "invalid stdlib spec kind");
+        return NULL;
+    }
+    if (!PyType_Check(cls)) {
+        PyErr_SetString(PyExc_TypeError, "stdlib target must be a type");
+        return NULL;
+    }
+    if (kind == SPEC_DATETIME && (aux1 == NULL || aux2 == NULL)) {
+        PyErr_SetString(PyExc_TypeError, "datetime spec requires date_cls and utc");
+        return NULL;
+    }
+    if (kind == SPEC_DATE && aux1 == NULL) {
+        PyErr_SetString(PyExc_TypeError, "date spec requires datetime_cls");
+        return NULL;
+    }
+
+    DcastSpec *spec = spec_alloc((SpecKind)kind);
+    if (spec == NULL) {
+        return NULL;
+    }
+    Py_INCREF(cls);
+    Py_XINCREF(aux1);
+    Py_XINCREF(aux2);
+    spec->data.stdlib.cls = cls;
+    spec->data.stdlib.aux1 = aux1;
+    spec->data.stdlib.aux2 = aux2;
+    return (PyObject *)spec;
 }
 
 DcastSpec *

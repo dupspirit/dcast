@@ -22,6 +22,17 @@ typedef enum {
     SPEC_DICT,
     SPEC_UNION,
     SPEC_DATACLASS,
+    SPEC_LITERAL,
+    SPEC_ENUM,
+    SPEC_TYPEDDICT,
+    SPEC_NAMEDTUPLE,
+    SPEC_DECIMAL,
+    SPEC_UUID,
+    SPEC_PATH,
+    SPEC_DATETIME,
+    SPEC_DATE,
+    SPEC_TIME,
+    SPEC_TIMEDELTA,
 } SpecKind;
 
 struct DcastSpec;
@@ -32,6 +43,12 @@ typedef struct {
     int has_default;
     int kw_only;
 } DcastField;
+
+typedef struct {
+    PyObject *name;
+    struct DcastSpec *spec;
+    int required;
+} DcastTypedDictField;
 
 typedef struct DcastSpec {
     PyObject_HEAD
@@ -66,6 +83,28 @@ typedef struct DcastSpec {
             DcastField *fields;
             Py_ssize_t count;
         } dataclass;
+        struct {
+            PyObject **values;
+            Py_ssize_t count;
+        } literal;
+        struct {
+            PyObject *cls;
+        } enum_;
+        struct {
+            PyObject *cls;
+            DcastTypedDictField *fields;
+            Py_ssize_t count;
+        } typeddict;
+        struct {
+            PyObject *cls;
+            DcastField *fields;
+            Py_ssize_t count;
+        } namedtuple;
+        struct {
+            PyObject *cls;
+            PyObject *aux1;  /* date_cls for SPEC_DATETIME; datetime_cls for SPEC_DATE */
+            PyObject *aux2;  /* timezone.utc for SPEC_DATETIME */
+        } stdlib;
     } data;
 } DcastSpec;
 
@@ -88,5 +127,12 @@ PyObject *dcast_py_spec_dict(PyObject *self, PyObject *args);
 PyObject *dcast_py_spec_union(PyObject *self, PyObject *arg);
 PyObject *dcast_py_spec_dataclass_new(PyObject *self, PyObject *arg);
 PyObject *dcast_py_spec_dataclass_set_fields(PyObject *self, PyObject *args);
+PyObject *dcast_py_spec_literal(PyObject *self, PyObject *arg);
+PyObject *dcast_py_spec_enum(PyObject *self, PyObject *arg);
+PyObject *dcast_py_spec_typeddict_new(PyObject *self, PyObject *arg);
+PyObject *dcast_py_spec_typeddict_set_fields(PyObject *self, PyObject *args);
+PyObject *dcast_py_spec_namedtuple_new(PyObject *self, PyObject *arg);
+PyObject *dcast_py_spec_namedtuple_set_fields(PyObject *self, PyObject *args);
+PyObject *dcast_py_spec_stdlib(PyObject *self, PyObject *args);
 
 #endif /* DCAST_SPEC_H */

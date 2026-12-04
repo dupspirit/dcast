@@ -118,10 +118,11 @@ Immutable C-level validator and caster with pre-configured coercion rules.
 
 `dcast` supports the following native Python types and type annotations:
 
-- **Special**: `Any` / `object` (accepts any value unchanged), `None` / `NoneType` (accepts `None` only).
+- **Special**: `Any` / `object` (accepts any value unchanged), `None` / `NoneType` (accepts `None` only), `Annotated[T, ...]` (unwraps metadata), `NewType` (unwraps to supertype), `Literal[...]` (exact type and value match).
 - **Primitives**: `bool`, `int`, `float`, `complex`, `str`, `bytes`, `bytearray`.
+- **Stdlib Primitives**: `decimal.Decimal`, `uuid.UUID`, `pathlib.Path` / `PurePath`, `datetime.datetime`, `datetime.date`, `datetime.time`, `datetime.timedelta`.
 - **Collections**: `list` / `list[T]`, `tuple` / `tuple[T, ...]` / `tuple[T1, T2]` / `tuple[()]`, `set` / `set[T]`, `frozenset` / `frozenset[T]`, `dict` / `dict[K, V]`.
-- **Composite**: `Union` / `Optional` / `|` (runs an exact `Rule.NONE` pass across all branches first, then falls back to declared order with active rules), and `dataclass` (including defaults, `kw_only` fields, and recursive definitions).
+- **Composite**: `Union` / `Optional` / `|` (runs an exact `Rule.NONE` pass across all branches first, then falls back to declared order with active rules), `Enum` (including `IntEnum`, `StrEnum`, `Flag`, `IntFlag`), `TypedDict` (including `total=False`, `Required` / `NotRequired`, and recursive definitions), `NamedTuple` (both `typing.NamedTuple` and `collections.namedtuple`, including defaults and recursive definitions), and `dataclass` (including defaults, `kw_only` fields, and recursive definitions).
 
 `validate` and `datacast` are strictly aligned: `validate(v, T, strict=True)` matches `datacast(v, T, Rule.NONE)`, `validate(v, T, strict=False)` matches `datacast(v, T, Rule.BASIC)`, and `caster.validate(v, T)` always matches `caster.cast(v, T)`.
 
@@ -174,19 +175,40 @@ All flags below are members of `Rule` (e.g., `Rule.BOOL_FROM_INT`).
 | | `SET_FROM_TUPLE` | `tuple` → `set` / `frozenset` |
 | | `SET_FROM_ITER` | Any iterable (excl. `str`, `bytes`, `bytearray`, `Mapping`) → `set` / `frozenset` |
 | | `SET_FROM_STR` *(unsafe)* | `str` → `set(s)` / `frozenset(s)` |
-| **dict** | `DICT_FROM_MAP` | Any `collections.abc.Mapping` → `dict` |
+| **dict / TypedDict** | `DICT_FROM_MAP` | Any `collections.abc.Mapping` → `dict` |
 | | `DICT_FROM_ITER` | Iterable of 2-item `tuple`/`list` pairs (excl. `str`, `bytes`, `bytearray`, `Mapping`) → `dict` |
 | **dataclass** | `DATACLASS_FROM_MAP` | `dict` or `Mapping` → dataclass (keyword fields) |
 | | `DATACLASS_FROM_SEQ` | `list` or `tuple` → dataclass (positional non-`kw_only` fields) |
 | | `DATACLASS_FROM_ITER` | Any iterable (excl. `str`, `bytes`, `bytearray`, `Mapping`) → dataclass (positional non-`kw_only` fields) |
+| **Enum** | `ENUM_FROM_VALUE` | Member value via `EnumCls(value)` |
+| | `ENUM_FROM_NAME` | Member name string via `EnumCls[name]` |
+| **NamedTuple** | `NAMEDTUPLE_FROM_MAP` | `dict` or `Mapping` → NamedTuple (keyword fields) |
+| | `NAMEDTUPLE_FROM_SEQ` | `list` or `tuple` → NamedTuple (positional fields) |
+| | `NAMEDTUPLE_FROM_ITER` | Any iterable (excl. `str`, `bytes`, `bytearray`, `Mapping`) → NamedTuple (positional fields) |
+| **TypedDict / dataclass / NamedTuple** | `IGNORE_EXTRA_KEYS` | Ignore unknown keys in mapping inputs (otherwise rejected first before field validation) |
+| **Decimal** | `DECIMAL_FROM_INT` | `int` (non-`bool`) → `Decimal(x)` |
+| | `DECIMAL_FROM_STR` | Trimmed `str` → `Decimal(s)` |
+| | `DECIMAL_FROM_FLOAT` | Finite `float` → `Decimal(str(x))` |
+| | `DECIMAL_FROM_BOOL` | `bool` → `Decimal(1)` / `Decimal(0)` |
+| **UUID** | `UUID_FROM_STR` | Trimmed `str` → `UUID(s)` |
+| | `UUID_FROM_BYTES` | 16-byte `bytes` / `bytearray` → `UUID(bytes=...)` |
+| | `UUID_FROM_INT` | 128-bit non-negative `int` (non-`bool`) → `UUID(int=x)` |
+| **Path / PurePath** | `PATH_FROM_STR` | `str` → `Path(s)` |
+| **datetime** | `DATETIME_FROM_STR` | Trimmed ISO-8601 `str` → `datetime.fromisoformat(s)` |
+| | `DATETIME_FROM_DATE` | `date` (non-`datetime`) → `datetime(y, m, d)` |
+| | `DATETIME_FROM_TIMESTAMP` | Finite `int` / `float` (non-`bool`) → `datetime.fromtimestamp(x, tz=timezone.utc)` |
+| **date** | `DATE_FROM_STR` | Trimmed ISO-8601 `str` → `date.fromisoformat(s)` |
+| | `DATE_FROM_DATETIME` | `datetime` → `x.date()` (drops time & tz) |
+| **time** | `TIME_FROM_STR` | Trimmed ISO-8601 `str` → `time.fromisoformat(s)` |
+| **timedelta** | `TIMEDELTA_FROM_NUMERIC` | Finite `int` / `float` (non-`bool`) seconds → `timedelta(seconds=x)` |
 
 ### Rule Presets
 
 - **`Rule.NONE`** (`0`): Exact types only (strict mode).
 - **`Rule.BASIC`** *(default for `datacast`)*:
-  `BOOL_FROM_INT | BOOL_FROM_STR | INT_FROM_BOOL | INT_FROM_FLOAT_EXACT | INT_FROM_STR | FLOAT_FROM_INT | FLOAT_FROM_STR | COMPLEX_FROM_NUMERIC | COMPLEX_FROM_STR | STR_FROM_NUMERIC | STR_FROM_BYTES | BYTES_FROM_BYTEARRAY | BYTES_FROM_STR | BYTEARRAY_FROM_BYTES | BYTEARRAY_FROM_STR | LIST_FROM_TUPLE | TUPLE_FROM_LIST | SET_FROM_ANYSET | SET_FROM_LIST | SET_FROM_TUPLE | DICT_FROM_MAP | DATACLASS_FROM_MAP | DATACLASS_FROM_SEQ`
+  `BOOL_FROM_INT | BOOL_FROM_STR | INT_FROM_BOOL | INT_FROM_FLOAT_EXACT | INT_FROM_STR | FLOAT_FROM_INT | FLOAT_FROM_STR | COMPLEX_FROM_NUMERIC | COMPLEX_FROM_STR | STR_FROM_NUMERIC | STR_FROM_BYTES | BYTES_FROM_BYTEARRAY | BYTES_FROM_STR | BYTEARRAY_FROM_BYTES | BYTEARRAY_FROM_STR | LIST_FROM_TUPLE | TUPLE_FROM_LIST | SET_FROM_ANYSET | SET_FROM_LIST | SET_FROM_TUPLE | DICT_FROM_MAP | DATACLASS_FROM_MAP | DATACLASS_FROM_SEQ | ENUM_FROM_VALUE | NAMEDTUPLE_FROM_MAP | NAMEDTUPLE_FROM_SEQ | DECIMAL_FROM_INT | DECIMAL_FROM_STR | UUID_FROM_STR | UUID_FROM_BYTES | PATH_FROM_STR | DATETIME_FROM_STR | DATE_FROM_STR | TIME_FROM_STR | TIMEDELTA_FROM_NUMERIC`
 - **`Rule.EXTENDED`**:
-  `BASIC | FLOAT_FROM_BOOL | COMPLEX_FROM_BOOL | STR_FROM_BOOL | LIST_FROM_SET | LIST_FROM_ITER | TUPLE_FROM_SET | TUPLE_FROM_ITER | SET_FROM_ITER | DICT_FROM_ITER | DATACLASS_FROM_ITER`
+  `BASIC | FLOAT_FROM_BOOL | COMPLEX_FROM_BOOL | STR_FROM_BOOL | LIST_FROM_SET | LIST_FROM_ITER | TUPLE_FROM_SET | TUPLE_FROM_ITER | SET_FROM_ITER | DICT_FROM_ITER | DATACLASS_FROM_ITER | ENUM_FROM_NAME | NAMEDTUPLE_FROM_ITER | IGNORE_EXTRA_KEYS | DECIMAL_FROM_FLOAT | DECIMAL_FROM_BOOL | UUID_FROM_INT | DATETIME_FROM_DATE | DATETIME_FROM_TIMESTAMP | DATE_FROM_DATETIME`
 - **`Rule.UNSAFE`**:
   `BOOL_FROM_ANY | INT_FROM_FLOAT_TRUNC | STR_FROM_ANY | LIST_FROM_STR | TUPLE_FROM_STR | SET_FROM_STR`
 - **`Rule.ALL`**:
@@ -216,3 +238,10 @@ Truncation is a strict superset of exact whole-float conversion, so enabling bot
 
 1. `INT_FROM_FLOAT_TRUNC`
 2. `INT_FROM_FLOAT_EXACT`
+
+### `Enum`
+
+Value lookup runs before name lookup. If `EnumCls(value)` raises `ValueError` or `TypeError`, `str` inputs fall through to `ENUM_FROM_NAME`.
+
+1. `ENUM_FROM_VALUE`
+2. `ENUM_FROM_NAME`
