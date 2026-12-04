@@ -5,8 +5,9 @@ from __future__ import annotations
 from collections import namedtuple
 from dataclasses import dataclass
 from enum import Enum, Flag, IntEnum
+import sys
 from types import MappingProxyType
-from typing import Annotated, Literal, NamedTuple, NewType, NotRequired, Required, TypedDict
+from typing import Annotated, Literal, NamedTuple, NewType, TypedDict
 
 import pytest
 
@@ -42,15 +43,21 @@ class UserTD(TypedDict):
     age: int
 
 
-class PartialTD(TypedDict, total=False):
-    name: Required[str]
-    age: int
-    nick: NotRequired[str]
-
-
-class TreeTD(TypedDict):
+class _TreeBase(TypedDict):
     value: int
-    child: NotRequired[TreeTD]
+
+
+class TreeTD(_TreeBase, total=False):
+    child: TreeTD
+
+
+if sys.version_info >= (3, 11):
+    from typing import NotRequired, Required
+
+    class PartialTD(TypedDict, total=False):
+        name: Required[str]
+        age: int
+        nick: NotRequired[str]
 
 
 class Coord(NamedTuple):
@@ -211,6 +218,25 @@ def test_typeddict():
     }
     _assert_aligned([("name", "Eve"), ("age", "20")], UserTD, Rule.BASIC, False)
 
+    # Recursive TypedDict (with total=False subclass for optional child)
+    tree = {"value": "1", "child": {"value": "2"}}
+    assert datacast(tree, TreeTD) == {"value": 1, "child": {"value": 2}}
+    assert validate({"value": 1, "child": {"value": 2}}, TreeTD) is True
+    assert validate({"value": 1}, TreeTD) is True
+    _assert_aligned({}, TreeTD, Rule.NONE, False)
+
+    # Error path reporting
+    with pytest.raises(ValidationError, match=r"At \['age'\]:"):
+        datacast({"name": "Alice", "age": "bad"}, UserTD)
+    with pytest.raises(ValidationError, match=r"Missing required key 'name'"):
+        datacast({"age": 30}, UserTD)
+
+
+@pytest.mark.skipif(
+    sys.version_info < (3, 11),
+    reason="typing.Required and typing.NotRequired require Python 3.11+",
+)
+def test_typeddict_required_not_required():
     # total=False + Required / NotRequired
     _assert_aligned({"name": "Alice"}, PartialTD, Rule.NONE, True)
     _assert_aligned({}, PartialTD, Rule.NONE, False)
@@ -219,17 +245,6 @@ def test_typeddict():
         "age": 40,
     }
     _assert_aligned({"name": "Alice", "nick": 123}, PartialTD, Rule.NONE, False)
-
-    # Recursive TypedDict
-    tree = {"value": "1", "child": {"value": "2"}}
-    assert datacast(tree, TreeTD) == {"value": 1, "child": {"value": 2}}
-    assert validate({"value": 1, "child": {"value": 2}}, TreeTD) is True
-
-    # Error path reporting
-    with pytest.raises(ValidationError, match=r"At \['age'\]:"):
-        datacast({"name": "Alice", "age": "bad"}, UserTD)
-    with pytest.raises(ValidationError, match=r"Missing required key 'name'"):
-        datacast({"age": 30}, UserTD)
 
 
 def test_namedtuple():

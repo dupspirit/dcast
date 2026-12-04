@@ -147,16 +147,16 @@ def test_rule_composition_and_validation():
 
     # Preset boundaries
     assert not (Rule.INT_FROM_BOOL & Rule.BASIC)
-    assert Rule.INT_FROM_BOOL in Rule.EXTENDED
+    assert (Rule.INT_FROM_BOOL & Rule.EXTENDED) == Rule.INT_FROM_BOOL
     assert not (Rule.STR_FROM_NUMERIC & Rule.BASIC)
-    assert Rule.STR_FROM_NUMERIC in Rule.EXTENDED
+    assert (Rule.STR_FROM_NUMERIC & Rule.EXTENDED) == Rule.STR_FROM_NUMERIC
     assert not (Rule.IGNORE_EXTRA_KEYS & Rule.EXTENDED)
     assert not (Rule.IGNORE_EXTRA_KEYS & Rule.UNSAFE)
-    assert Rule.IGNORE_EXTRA_KEYS in Rule.ALL
+    assert (Rule.IGNORE_EXTRA_KEYS & Rule.ALL) == Rule.IGNORE_EXTRA_KEYS
     assert not (Rule.DATE_FROM_DATETIME & Rule.EXTENDED)
-    assert Rule.DATE_FROM_DATETIME in Rule.UNSAFE
+    assert (Rule.DATE_FROM_DATETIME & Rule.UNSAFE) == Rule.DATE_FROM_DATETIME
     assert not (Rule.TIME_FROM_DATETIME & Rule.EXTENDED)
-    assert Rule.TIME_FROM_DATETIME in Rule.UNSAFE
+    assert (Rule.TIME_FROM_DATETIME & Rule.UNSAFE) == Rule.TIME_FROM_DATETIME
     assert Rule.ALL == (Rule.EXTENDED | Rule.UNSAFE | Rule.IGNORE_EXTRA_KEYS)
 
     # Invalid rules inputs
