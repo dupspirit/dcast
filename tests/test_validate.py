@@ -66,7 +66,7 @@ def test_primitives_non_strict():
 
     assert dcast.validate("123", int, strict=False) is True
     assert dcast.validate("abc", int, strict=False) is False
-    assert dcast.validate(True, int, strict=False) is True
+    assert dcast.validate(True, int, strict=False) is False
     assert dcast.validate(3.0, int, strict=False) is True
     assert dcast.validate(3.5, int, strict=False) is False
     assert dcast.validate(float("inf"), int, strict=False) is False
@@ -77,8 +77,8 @@ def test_primitives_non_strict():
     assert dcast.validate("nope", float, strict=False) is False
     assert dcast.validate(True, float, strict=False) is False
 
-    assert dcast.validate(123, str, strict=False) is True
-    assert dcast.validate(3.5, str, strict=False) is True
+    assert dcast.validate(123, str, strict=False) is False
+    assert dcast.validate(3.5, str, strict=False) is False
     assert dcast.validate(b"hello", str, strict=False) is True
     assert dcast.validate(bytearray(b"caf\xc3\xa9"), str, strict=False) is True
     assert dcast.validate(b"\xff\xfe", str, strict=False) is False
@@ -154,7 +154,7 @@ def test_tuples_sets_frozensets():
     assert dcast.validate((1, "a"), tuple[int, str]) is True
     assert dcast.validate((1,), tuple[int, str]) is False
     assert dcast.validate((1, "a", 3), tuple[int, str]) is False
-    assert dcast.validate(["1", 2], tuple[int, str], strict=False) is True
+    assert dcast.validate(["1", b"2"], tuple[int, str], strict=False) is True
     assert dcast.validate((), tuple[()]) is True
     assert dcast.validate((), Tuple[()]) is True
     assert dcast.validate([], tuple[()], strict=False) is True

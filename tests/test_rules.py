@@ -140,10 +140,24 @@ def test_rule_composition_and_validation():
         datacast("42", int, ())
 
     # Removing a flag from BASIC
-    no_bool_int = Rule.BASIC & ~Rule.INT_FROM_BOOL
-    assert datacast("42", int, no_bool_int) == 42
+    no_str_int = Rule.BASIC & ~Rule.INT_FROM_STR
+    assert datacast(3.0, int, no_str_int) == 3
     with pytest.raises(ValidationError):
-        datacast(True, int, no_bool_int)
+        datacast("42", int, no_str_int)
+
+    # Preset boundaries
+    assert not (Rule.INT_FROM_BOOL & Rule.BASIC)
+    assert Rule.INT_FROM_BOOL in Rule.EXTENDED
+    assert not (Rule.STR_FROM_NUMERIC & Rule.BASIC)
+    assert Rule.STR_FROM_NUMERIC in Rule.EXTENDED
+    assert not (Rule.IGNORE_EXTRA_KEYS & Rule.EXTENDED)
+    assert not (Rule.IGNORE_EXTRA_KEYS & Rule.UNSAFE)
+    assert Rule.IGNORE_EXTRA_KEYS in Rule.ALL
+    assert not (Rule.DATE_FROM_DATETIME & Rule.EXTENDED)
+    assert Rule.DATE_FROM_DATETIME in Rule.UNSAFE
+    assert not (Rule.TIME_FROM_DATETIME & Rule.EXTENDED)
+    assert Rule.TIME_FROM_DATETIME in Rule.UNSAFE
+    assert Rule.ALL == (Rule.EXTENDED | Rule.UNSAFE | Rule.IGNORE_EXTRA_KEYS)
 
     # Invalid rules inputs
     with pytest.raises(TypeError):

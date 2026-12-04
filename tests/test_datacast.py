@@ -54,8 +54,9 @@ def test_primitives_basic():
     # Rule.BASIC is the default for datacast
     assert dcast.datacast("123", int) == 123
     assert dcast.datacast("123", int, Rule.BASIC) == 123
-    assert dcast.datacast(True, int) == 1
     assert dcast.datacast(4.0, int) == 4
+    with pytest.raises(dcast.ValidationError):
+        dcast.datacast(True, int)
     with pytest.raises(dcast.ValidationError):
         dcast.datacast(4.5, int)
     with pytest.raises(dcast.ValidationError):
@@ -73,9 +74,10 @@ def test_primitives_basic():
     with pytest.raises(dcast.ValidationError):
         dcast.datacast(True, float)
 
-    assert dcast.datacast(123, str) == "123"
     assert dcast.datacast(b"hello", str) == "hello"
     assert dcast.datacast(bytearray(b"caf\xc3\xa9"), str) == "café"
+    with pytest.raises(dcast.ValidationError):
+        dcast.datacast(123, str)
     with pytest.raises(dcast.ValidationError):
         dcast.datacast(b"\xff\xfe", str)
     with pytest.raises(dcast.ValidationError):
@@ -127,7 +129,7 @@ def test_containers_and_unions():
     assert out is not raw
 
     assert dcast.datacast(("1", "2"), list[int]) == [1, 2]
-    assert dcast.datacast({1: ["10", None]}, dict[str, list[Optional[int]]]) == {
+    assert dcast.datacast({b"1": ["10", None]}, dict[str, list[Optional[int]]]) == {
         "1": [10, None]
     }
 
@@ -181,7 +183,7 @@ def test_tuples_sets_frozensets():
     assert dcast.datacast((1, "a"), tuple, Rule.NONE) == (1, "a")
     assert dcast.datacast([1, "a"], Tuple) == (1, "a")
     assert dcast.datacast(["1", "2"], tuple[int, ...]) == (1, 2)
-    assert dcast.datacast(["1", 2], tuple[int, str]) == (1, "2")
+    assert dcast.datacast(["1", b"2"], tuple[int, str]) == (1, "2")
     assert dcast.datacast([], tuple[()]) == ()
     assert dcast.datacast((), Tuple[()], Rule.NONE) == ()
     with pytest.raises(dcast.ValidationError):

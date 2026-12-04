@@ -164,7 +164,6 @@ typedef char dcast_rule_count_must_fit_128[(DCAST_RULE_COUNT <= 128) ? 1 : -1];
 #define DCAST_BASIC_RULE_LIST(X) \
     X(BOOL_FROM_INT)             \
     X(BOOL_FROM_STR)             \
-    X(INT_FROM_BOOL)             \
     X(INT_FROM_FLOAT_EXACT)      \
     X(INT_FROM_DECIMAL_EXACT)    \
     X(INT_FROM_STR)              \
@@ -172,7 +171,6 @@ typedef char dcast_rule_count_must_fit_128[(DCAST_RULE_COUNT <= 128) ? 1 : -1];
     X(FLOAT_FROM_STR)            \
     X(COMPLEX_FROM_NUMERIC)      \
     X(COMPLEX_FROM_STR)          \
-    X(STR_FROM_NUMERIC)          \
     X(STR_FROM_BYTES)            \
     X(STR_FROM_UUID)             \
     X(BYTES_FROM_BYTEARRAY)      \
@@ -203,9 +201,11 @@ typedef char dcast_rule_count_must_fit_128[(DCAST_RULE_COUNT <= 128) ? 1 : -1];
     X(TIMEDELTA_FROM_STR)
 
 #define DCAST_EXTENDED_ONLY_RULE_LIST(X) \
+    X(INT_FROM_BOOL)                     \
     X(FLOAT_FROM_BOOL)                   \
     X(FLOAT_FROM_DECIMAL)                \
     X(COMPLEX_FROM_BOOL)                 \
+    X(STR_FROM_NUMERIC)                  \
     X(STR_FROM_BOOL)                     \
     X(LIST_FROM_SET)                     \
     X(LIST_FROM_ITER)                    \
@@ -216,14 +216,11 @@ typedef char dcast_rule_count_must_fit_128[(DCAST_RULE_COUNT <= 128) ? 1 : -1];
     X(DATACLASS_FROM_ITER)               \
     X(ENUM_FROM_NAME)                    \
     X(NAMEDTUPLE_FROM_ITER)              \
-    X(IGNORE_EXTRA_KEYS)                 \
     X(DECIMAL_FROM_FLOAT)                \
     X(DECIMAL_FROM_BOOL)                 \
     X(UUID_FROM_INT)                     \
     X(DATETIME_FROM_DATE)                \
-    X(DATETIME_FROM_TIMESTAMP)           \
-    X(DATE_FROM_DATETIME)                \
-    X(TIME_FROM_DATETIME)
+    X(DATETIME_FROM_TIMESTAMP)
 
 #define DCAST_UNSAFE_RULE_LIST(X) \
     X(BOOL_FROM_ANY)              \
@@ -232,7 +229,9 @@ typedef char dcast_rule_count_must_fit_128[(DCAST_RULE_COUNT <= 128) ? 1 : -1];
     X(STR_FROM_ANY)               \
     X(LIST_FROM_STR)              \
     X(TUPLE_FROM_STR)             \
-    X(SET_FROM_STR)
+    X(SET_FROM_STR)               \
+    X(DATE_FROM_DATETIME)         \
+    X(TIME_FROM_DATETIME)
 
 #define DCAST_OR_LO(name) | DCAST_BIT_LO(DCAST_BIT_##name)
 #define DCAST_OR_HI(name) | DCAST_BIT_HI(DCAST_BIT_##name)

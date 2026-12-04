@@ -277,7 +277,7 @@ def test_namedtuple():
 
 
 def test_ignore_extra_keys_rule_and_precedence():
-    # Extra keys rejected in NONE and BASIC for TypedDict, dataclass, and NamedTuple
+    # Extra keys rejected in NONE, BASIC, and EXTENDED for TypedDict, dataclass, and NamedTuple
     for target, payload in (
         (UserTD, {"name": "Alice", "age": 30, "extra": 1}),
         (UserDC, {"name": "Alice", "age": 30, "extra": 1}),
@@ -285,15 +285,24 @@ def test_ignore_extra_keys_rule_and_precedence():
     ):
         _assert_aligned(payload, target, Rule.BASIC, False)
         _assert_aligned(MappingProxyType(payload), target, Rule.BASIC, False)
+        _assert_aligned(payload, target, Rule.EXTENDED, False)
+        _assert_aligned(MappingProxyType(payload), target, Rule.EXTENDED, False)
         _assert_aligned(payload, target, Rule.BASIC | Rule.IGNORE_EXTRA_KEYS, True)
-        _assert_aligned(payload, target, Rule.EXTENDED, True)
-        _assert_aligned(MappingProxyType(payload), target, Rule.EXTENDED, True)
+        _assert_aligned(payload, target, Rule.EXTENDED | Rule.IGNORE_EXTRA_KEYS, True)
+        _assert_aligned(MappingProxyType(payload), target, Rule.EXTENDED | Rule.IGNORE_EXTRA_KEYS, True)
+        _assert_aligned(payload, target, Rule.ALL, True)
 
-    assert datacast({"name": "Alice", "age": "30", "extra": 1}, UserDC, Rule.EXTENDED) == UserDC(
-        "Alice", 30
+    assert datacast(
+        {"name": "Alice", "age": "30", "extra": 1}, UserDC, Rule.EXTENDED | Rule.IGNORE_EXTRA_KEYS
+    ) == UserDC("Alice", 30)
+    assert datacast({"x": "1", "extra": 9}, Coord, Rule.EXTENDED | Rule.IGNORE_EXTRA_KEYS) == Coord(
+        1, 0
     )
-    assert datacast({"x": "1", "extra": 9}, Coord, Rule.EXTENDED) == Coord(1, 0)
-    assert datacast([("name", "Eve"), ("age", "20"), ("extra", 1)], UserTD, Rule.EXTENDED) == {
+    assert datacast(
+        [("name", "Eve"), ("age", "20"), ("extra", 1)],
+        UserTD,
+        Rule.EXTENDED | Rule.IGNORE_EXTRA_KEYS,
+    ) == {
         "name": "Eve",
         "age": 20,
     }

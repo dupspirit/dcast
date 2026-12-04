@@ -141,19 +141,25 @@ def test_date():
     assert datacast(" 2026-12-04 ", date) == d
     _assert_aligned("not-a-date", date, Rule.BASIC, False)
 
-    # EXTENDED: DATE_FROM_DATETIME
+    # UNSAFE: DATE_FROM_DATETIME (drops time & tz)
+    _assert_aligned(dt, date, Rule.EXTENDED, False)
     assert datacast(dt, date, Rule.DATE_FROM_DATETIME) == d
-    assert datacast(dt, date, Rule.EXTENDED) == d
+    assert datacast(dt, date, Rule.UNSAFE) == d
 
 
 def test_time():
     t = time(15, 30, 45)
+    dt = datetime(2026, 12, 4, 15, 30, 45)
     _assert_aligned(t, time, Rule.NONE, True)
     assert datacast(t, time, Rule.NONE) is t
     _assert_aligned("15:30:45", time, Rule.NONE, False)
 
     assert datacast(" 15:30:45 ", time) == t
     _assert_aligned("99:99:99", time, Rule.BASIC, False)
+
+    # UNSAFE: TIME_FROM_DATETIME (drops date & tz)
+    _assert_aligned(dt, time, Rule.EXTENDED, False)
+    assert datacast(dt, time, Rule.UNSAFE) == t
 
 
 def test_timedelta():
