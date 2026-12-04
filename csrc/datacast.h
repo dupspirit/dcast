@@ -4,6 +4,7 @@
 
 #include <Python.h>
 
+#include "error.h"
 #include "rules.h"
 #include "spec.h"
 
@@ -13,11 +14,13 @@ dcast_is_bool(PyObject *obj)
     return obj == Py_True || obj == Py_False;
 }
 
-void dcast_set_validation_error(const char *expected, PyObject *value);
 PyObject *dcast_call_dataclass(PyObject *cls, PyObject *kwargs);
 
-/* Returns a new reference on success, or NULL with ValidationError/exception set. */
-PyObject *dcast_datacast_spec(PyObject *value, const DcastSpec *spec, DcastRules rules);
+/* Returns a new reference on success, or NULL on failure.
+ * On validation failure, records into err (if non-NULL) with no Python
+ * exception set; on unexpected errors, leaves a Python exception set. */
+PyObject *dcast_datacast_spec(PyObject *value, const DcastSpec *spec,
+                              DcastRules rules, DcastError *err);
 
 /* Cast value to spec under rules, eagerly validating optional default_val. */
 PyObject *dcast_cast_with_default(PyObject *value, const DcastSpec *spec,

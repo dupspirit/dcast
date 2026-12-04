@@ -4,20 +4,6 @@
 #include <math.h>
 #include <string.h>
 
-void
-dcast_set_validation_error(const char *expected, PyObject *value)
-{
-    PyTypeObject *tp = Py_TYPE(value);
-    PyObject *type_name = PyObject_GetAttrString((PyObject *)tp, "__name__");
-    if (type_name != NULL) {
-        PyErr_Format(DcastValidationError, "Expected %s, got %S", expected, type_name);
-        Py_DECREF(type_name);
-    } else {
-        PyErr_Clear();
-        PyErr_Format(DcastValidationError, "Expected %s", expected);
-    }
-}
-
 PyObject *
 dcast_call_dataclass(PyObject *cls, PyObject *kwargs)
 {
@@ -60,7 +46,7 @@ get_generic_iter(PyObject *value)
 }
 
 static PyObject *
-cast_bool(PyObject *value, DcastRules rules)
+cast_bool(PyObject *value, DcastRules rules, DcastError *err)
 {
     if (dcast_is_bool(value)) {
         Py_INCREF(value);
@@ -115,12 +101,12 @@ cast_bool(PyObject *value, DcastRules rules)
         }
         return PyBool_FromLong(truth);
     }
-    dcast_set_validation_error("bool", value);
+    dcast_err_set_type(err, "bool", value);
     return NULL;
 }
 
 static PyObject *
-cast_int(PyObject *value, DcastRules rules)
+cast_int(PyObject *value, DcastRules rules, DcastError *err)
 {
     if (PyLong_Check(value)) {
         if (!dcast_is_bool(value)) {
@@ -130,7 +116,7 @@ cast_int(PyObject *value, DcastRules rules)
         if (rules & DCAST_R_INT_FROM_BOOL) {
             return PyLong_FromLong(value == Py_True ? 1 : 0);
         }
-        dcast_set_validation_error("int", value);
+        dcast_err_set_type(err, "int", value);
         return NULL;
     }
     if (PyFloat_Check(value) &&
@@ -143,7 +129,7 @@ cast_int(PyObject *value, DcastRules rules)
             ((rules & DCAST_R_INT_FROM_FLOAT_TRUNC) || trunc(d) == d)) {
             return PyNumber_Long(value);
         }
-        dcast_set_validation_error("int", value);
+        dcast_err_set_type(err, "int", value);
         return NULL;
     }
     if ((rules & DCAST_R_INT_FROM_STR) && PyUnicode_Check(value)) {
@@ -153,17 +139,17 @@ cast_int(PyObject *value, DcastRules rules)
         }
         if (PyErr_ExceptionMatches(PyExc_ValueError)) {
             PyErr_Clear();
-            dcast_set_validation_error("int", value);
+            dcast_err_set_type(err, "int", value);
             return NULL;
         }
         return NULL;
     }
-    dcast_set_validation_error("int", value);
+    dcast_err_set_type(err, "int", value);
     return NULL;
 }
 
 static PyObject *
-cast_float(PyObject *value, DcastRules rules)
+cast_float(PyObject *value, DcastRules rules, DcastError *err)
 {
     if (PyFloat_Check(value)) {
         Py_INCREF(value);
@@ -173,7 +159,7 @@ cast_float(PyObject *value, DcastRules rules)
         if (rules & DCAST_R_FLOAT_FROM_BOOL) {
             return PyFloat_FromDouble(value == Py_True ? 1.0 : 0.0);
         }
-        dcast_set_validation_error("float", value);
+        dcast_err_set_type(err, "float", value);
         return NULL;
     }
     if ((rules & DCAST_R_FLOAT_FROM_INT) && PyLong_Check(value)) {
@@ -183,7 +169,7 @@ cast_float(PyObject *value, DcastRules rules)
         }
         if (PyErr_ExceptionMatches(PyExc_OverflowError)) {
             PyErr_Clear();
-            dcast_set_validation_error("float", value);
+            dcast_err_set_type(err, "float", value);
             return NULL;
         }
         return NULL;
@@ -195,17 +181,17 @@ cast_float(PyObject *value, DcastRules rules)
         }
         if (PyErr_ExceptionMatches(PyExc_ValueError)) {
             PyErr_Clear();
-            dcast_set_validation_error("float", value);
+            dcast_err_set_type(err, "float", value);
             return NULL;
         }
         return NULL;
     }
-    dcast_set_validation_error("float", value);
+    dcast_err_set_type(err, "float", value);
     return NULL;
 }
 
 static PyObject *
-cast_complex(PyObject *value, DcastRules rules)
+cast_complex(PyObject *value, DcastRules rules, DcastError *err)
 {
     if (PyComplex_Check(value)) {
         Py_INCREF(value);
@@ -215,7 +201,7 @@ cast_complex(PyObject *value, DcastRules rules)
         if (rules & DCAST_R_COMPLEX_FROM_BOOL) {
             return PyComplex_FromDoubles(value == Py_True ? 1.0 : 0.0, 0.0);
         }
-        dcast_set_validation_error("complex", value);
+        dcast_err_set_type(err, "complex", value);
         return NULL;
     }
     if (rules & DCAST_R_COMPLEX_FROM_NUMERIC) {
@@ -231,7 +217,7 @@ cast_complex(PyObject *value, DcastRules rules)
             if (converted == NULL) {
                 if (PyErr_ExceptionMatches(PyExc_OverflowError)) {
                     PyErr_Clear();
-                    dcast_set_validation_error("complex", value);
+                    dcast_err_set_type(err, "complex", value);
                 }
                 return NULL;
             }
@@ -252,17 +238,17 @@ cast_complex(PyObject *value, DcastRules rules)
         }
         if (PyErr_ExceptionMatches(PyExc_ValueError)) {
             PyErr_Clear();
-            dcast_set_validation_error("complex", value);
+            dcast_err_set_type(err, "complex", value);
             return NULL;
         }
         return NULL;
     }
-    dcast_set_validation_error("complex", value);
+    dcast_err_set_type(err, "complex", value);
     return NULL;
 }
 
 static PyObject *
-cast_str(PyObject *value, DcastRules rules)
+cast_str(PyObject *value, DcastRules rules, DcastError *err)
 {
     if (PyUnicode_Check(value)) {
         Py_INCREF(value);
@@ -282,7 +268,7 @@ cast_str(PyObject *value, DcastRules rules)
             }
             if (PyErr_ExceptionMatches(PyExc_UnicodeDecodeError)) {
                 PyErr_Clear();
-                dcast_set_validation_error("str", value);
+                dcast_err_set_type(err, "str", value);
                 return NULL;
             }
             return NULL;
@@ -296,7 +282,7 @@ cast_str(PyObject *value, DcastRules rules)
             }
             if (PyErr_ExceptionMatches(PyExc_UnicodeDecodeError)) {
                 PyErr_Clear();
-                dcast_set_validation_error("str", value);
+                dcast_err_set_type(err, "str", value);
                 return NULL;
             }
             return NULL;
@@ -306,7 +292,7 @@ cast_str(PyObject *value, DcastRules rules)
         if (rules & (DCAST_R_STR_FROM_BOOL | DCAST_R_STR_FROM_ANY)) {
             return PyObject_Str(value);
         }
-        dcast_set_validation_error("str", value);
+        dcast_err_set_type(err, "str", value);
         return NULL;
     }
     if ((rules & DCAST_R_STR_FROM_NUMERIC) &&
@@ -316,12 +302,12 @@ cast_str(PyObject *value, DcastRules rules)
     if (rules & DCAST_R_STR_FROM_ANY) {
         return PyObject_Str(value);
     }
-    dcast_set_validation_error("str", value);
+    dcast_err_set_type(err, "str", value);
     return NULL;
 }
 
 static PyObject *
-cast_bytes(PyObject *value, DcastRules rules)
+cast_bytes(PyObject *value, DcastRules rules, DcastError *err)
 {
     if (PyBytes_Check(value)) {
         Py_INCREF(value);
@@ -339,17 +325,17 @@ cast_bytes(PyObject *value, DcastRules rules)
         }
         if (PyErr_ExceptionMatches(PyExc_UnicodeEncodeError)) {
             PyErr_Clear();
-            dcast_set_validation_error("bytes", value);
+            dcast_err_set_type(err, "bytes", value);
             return NULL;
         }
         return NULL;
     }
-    dcast_set_validation_error("bytes", value);
+    dcast_err_set_type(err, "bytes", value);
     return NULL;
 }
 
 static PyObject *
-cast_bytearray(PyObject *value, DcastRules rules)
+cast_bytearray(PyObject *value, DcastRules rules, DcastError *err)
 {
     if (PyByteArray_Check(value)) {
         Py_INCREF(value);
@@ -368,7 +354,7 @@ cast_bytearray(PyObject *value, DcastRules rules)
         if (encoded == NULL) {
             if (PyErr_ExceptionMatches(PyExc_UnicodeEncodeError)) {
                 PyErr_Clear();
-                dcast_set_validation_error("bytearray", value);
+                dcast_err_set_type(err, "bytearray", value);
             }
             return NULL;
         }
@@ -382,12 +368,13 @@ cast_bytearray(PyObject *value, DcastRules rules)
         Py_DECREF(encoded);
         return res;
     }
-    dcast_set_validation_error("bytearray", value);
+    dcast_err_set_type(err, "bytearray", value);
     return NULL;
 }
 
 static PyObject *
-cast_list_from_iter(PyObject *iter, const DcastSpec *item_spec, DcastRules rules)
+cast_list_from_iter(PyObject *iter, const DcastSpec *item_spec,
+                    DcastRules rules, DcastError *err)
 {
     PyObject *out = PyList_New(0);
     if (out == NULL) {
@@ -395,10 +382,12 @@ cast_list_from_iter(PyObject *iter, const DcastSpec *item_spec, DcastRules rules
     }
 
     PyObject *item = NULL;
+    Py_ssize_t idx = 0;
     while ((item = PyIter_Next(iter)) != NULL) {
-        PyObject *casted = dcast_datacast_spec(item, item_spec, rules);
+        PyObject *casted = dcast_datacast_spec(item, item_spec, rules, err);
         Py_DECREF(item);
         if (casted == NULL) {
+            dcast_err_push_index(err, idx);
             Py_DECREF(out);
             return NULL;
         }
@@ -408,6 +397,7 @@ cast_list_from_iter(PyObject *iter, const DcastSpec *item_spec, DcastRules rules
             return NULL;
         }
         Py_DECREF(casted);
+        idx++;
     }
     if (PyErr_Occurred()) {
         Py_DECREF(out);
@@ -417,7 +407,7 @@ cast_list_from_iter(PyObject *iter, const DcastSpec *item_spec, DcastRules rules
 }
 
 static PyObject *
-cast_list(PyObject *value, const DcastSpec *spec, DcastRules rules)
+cast_list(PyObject *value, const DcastSpec *spec, DcastRules rules, DcastError *err)
 {
     const DcastSpec *item_spec = spec->data.list.item;
 
@@ -437,8 +427,9 @@ cast_list(PyObject *value, const DcastSpec *spec, DcastRules rules)
                 Py_DECREF(out);
                 return NULL;
             }
-            PyObject *casted = dcast_datacast_spec(item, item_spec, rules);
+            PyObject *casted = dcast_datacast_spec(item, item_spec, rules, err);
             if (casted == NULL) {
+                dcast_err_push_index(err, i);
                 Py_DECREF(out);
                 return NULL;
             }
@@ -462,17 +453,17 @@ cast_list(PyObject *value, const DcastSpec *spec, DcastRules rules)
         if (PyErr_Occurred()) {
             return NULL;
         }
-        dcast_set_validation_error("list", value);
+        dcast_err_set_type(err, "list", value);
         return NULL;
     }
 
-    PyObject *out = cast_list_from_iter(iter, item_spec, rules);
+    PyObject *out = cast_list_from_iter(iter, item_spec, rules, err);
     Py_DECREF(iter);
     return out;
 }
 
 static PyObject *
-cast_tuple_var(PyObject *value, const DcastSpec *spec, DcastRules rules)
+cast_tuple_var(PyObject *value, const DcastSpec *spec, DcastRules rules, DcastError *err)
 {
     const DcastSpec *item_spec = spec->data.tuple_var.item;
 
@@ -492,8 +483,9 @@ cast_tuple_var(PyObject *value, const DcastSpec *spec, DcastRules rules)
                 Py_DECREF(out);
                 return NULL;
             }
-            PyObject *casted = dcast_datacast_spec(item, item_spec, rules);
+            PyObject *casted = dcast_datacast_spec(item, item_spec, rules, err);
             if (casted == NULL) {
+                dcast_err_push_index(err, i);
                 Py_DECREF(out);
                 return NULL;
             }
@@ -517,11 +509,11 @@ cast_tuple_var(PyObject *value, const DcastSpec *spec, DcastRules rules)
         if (PyErr_Occurred()) {
             return NULL;
         }
-        dcast_set_validation_error("tuple", value);
+        dcast_err_set_type(err, "tuple", value);
         return NULL;
     }
 
-    PyObject *tmp = cast_list_from_iter(iter, item_spec, rules);
+    PyObject *tmp = cast_list_from_iter(iter, item_spec, rules, err);
     Py_DECREF(iter);
     if (tmp == NULL) {
         return NULL;
@@ -532,7 +524,8 @@ cast_tuple_var(PyObject *value, const DcastSpec *spec, DcastRules rules)
 }
 
 static PyObject *
-cast_tuple_fixed(PyObject *value, const DcastSpec *spec, DcastRules rules)
+cast_tuple_fixed(PyObject *value, const DcastSpec *spec,
+                 DcastRules rules, DcastError *err)
 {
     Py_ssize_t count = spec->data.tuple_fixed.count;
     DcastSpec **items = spec->data.tuple_fixed.items;
@@ -543,8 +536,8 @@ cast_tuple_fixed(PyObject *value, const DcastSpec *spec, DcastRules rules)
     if (is_tuple || is_list) {
         Py_ssize_t n = is_tuple ? PyTuple_Size(value) : PyList_Size(value);
         if (n != count) {
-            PyErr_Format(DcastValidationError,
-                         "Expected tuple of length %zd, got length %zd", count, n);
+            dcast_err_set_msg(err,
+                              "Expected tuple of length %zd, got length %zd", count, n);
             return NULL;
         }
         PyObject *out = PyTuple_New(count);
@@ -558,8 +551,9 @@ cast_tuple_fixed(PyObject *value, const DcastSpec *spec, DcastRules rules)
                 Py_DECREF(out);
                 return NULL;
             }
-            PyObject *casted = dcast_datacast_spec(item, items[i], rules);
+            PyObject *casted = dcast_datacast_spec(item, items[i], rules, err);
             if (casted == NULL) {
+                dcast_err_push_index(err, i);
                 Py_DECREF(out);
                 return NULL;
             }
@@ -583,7 +577,7 @@ cast_tuple_fixed(PyObject *value, const DcastSpec *spec, DcastRules rules)
         if (PyErr_Occurred()) {
             return NULL;
         }
-        dcast_set_validation_error("tuple", value);
+        dcast_err_set_type(err, "tuple", value);
         return NULL;
     }
 
@@ -601,13 +595,14 @@ cast_tuple_fixed(PyObject *value, const DcastSpec *spec, DcastRules rules)
             if (PyErr_Occurred()) {
                 return NULL;
             }
-            PyErr_Format(DcastValidationError,
-                         "Expected tuple of length %zd, got length %zd", count, i);
+            dcast_err_set_msg(err,
+                              "Expected tuple of length %zd, got length %zd", count, i);
             return NULL;
         }
-        PyObject *casted = dcast_datacast_spec(item, items[i], rules);
+        PyObject *casted = dcast_datacast_spec(item, items[i], rules, err);
         Py_DECREF(item);
         if (casted == NULL) {
+            dcast_err_push_index(err, i);
             Py_DECREF(iter);
             Py_DECREF(out);
             return NULL;
@@ -620,8 +615,8 @@ cast_tuple_fixed(PyObject *value, const DcastSpec *spec, DcastRules rules)
     if (extra != NULL) {
         Py_DECREF(extra);
         Py_DECREF(out);
-        PyErr_Format(DcastValidationError,
-                     "Expected tuple of length %zd, got more items", count);
+        dcast_err_set_msg(err,
+                          "Expected tuple of length %zd, got more items", count);
         return NULL;
     }
     if (PyErr_Occurred()) {
@@ -632,7 +627,8 @@ cast_tuple_fixed(PyObject *value, const DcastSpec *spec, DcastRules rules)
 }
 
 static PyObject *
-cast_set_like(PyObject *value, const DcastSpec *item_spec, int is_frozen, DcastRules rules)
+cast_set_like(PyObject *value, const DcastSpec *item_spec, int is_frozen,
+              DcastRules rules, DcastError *err)
 {
     const char *expected = is_frozen ? "frozenset" : "set";
     int exact = is_frozen ? PyFrozenSet_Check(value) : PySet_Check(value);
@@ -659,7 +655,7 @@ cast_set_like(PyObject *value, const DcastSpec *item_spec, int is_frozen, DcastR
         if (PyErr_Occurred()) {
             return NULL;
         }
-        dcast_set_validation_error(expected, value);
+        dcast_err_set_type(err, expected, value);
         return NULL;
     }
 
@@ -671,9 +667,10 @@ cast_set_like(PyObject *value, const DcastSpec *item_spec, int is_frozen, DcastR
 
     PyObject *item = NULL;
     while ((item = PyIter_Next(iter)) != NULL) {
-        PyObject *casted = dcast_datacast_spec(item, item_spec, rules);
+        PyObject *casted = dcast_datacast_spec(item, item_spec, rules, err);
         Py_DECREF(item);
         if (casted == NULL) {
+            dcast_err_push_set_item(err);
             Py_DECREF(iter);
             Py_DECREF(tmp);
             return NULL;
@@ -684,7 +681,8 @@ cast_set_like(PyObject *value, const DcastSpec *item_spec, int is_frozen, DcastR
             Py_DECREF(tmp);
             if (is_unhashable) {
                 PyErr_Clear();
-                dcast_set_validation_error("hashable item", casted);
+                dcast_err_set_type(err, "hashable item", casted);
+                dcast_err_push_set_item(err);
             }
             Py_DECREF(casted);
             return NULL;
@@ -708,14 +706,16 @@ cast_set_like(PyObject *value, const DcastSpec *item_spec, int is_frozen, DcastR
 static PyObject *
 cast_dict_entry(PyObject *out, PyObject *k, PyObject *v,
                 const DcastSpec *key_spec, const DcastSpec *val_spec,
-                DcastRules rules)
+                DcastRules rules, DcastError *err)
 {
-    PyObject *cast_k = dcast_datacast_spec(k, key_spec, rules);
+    PyObject *cast_k = dcast_datacast_spec(k, key_spec, rules, err);
     if (cast_k == NULL) {
+        dcast_err_push_dict_key(err, k);
         return NULL;
     }
-    PyObject *cast_v = dcast_datacast_spec(v, val_spec, rules);
+    PyObject *cast_v = dcast_datacast_spec(v, val_spec, rules, err);
     if (cast_v == NULL) {
+        dcast_err_push_key(err, k);
         Py_DECREF(cast_k);
         return NULL;
     }
@@ -724,7 +724,8 @@ cast_dict_entry(PyObject *out, PyObject *k, PyObject *v,
         int is_unhashable = PyErr_ExceptionMatches(PyExc_TypeError);
         if (is_unhashable) {
             PyErr_Clear();
-            dcast_set_validation_error("hashable key", cast_k);
+            dcast_err_set_type(err, "hashable key", cast_k);
+            dcast_err_push_dict_key(err, k);
         }
         Py_DECREF(cast_k);
         Py_DECREF(cast_v);
@@ -736,7 +737,7 @@ cast_dict_entry(PyObject *out, PyObject *k, PyObject *v,
 }
 
 static PyObject *
-cast_dict(PyObject *value, const DcastSpec *spec, DcastRules rules)
+cast_dict(PyObject *value, const DcastSpec *spec, DcastRules rules, DcastError *err)
 {
     const DcastSpec *key_spec = spec->data.dict.key;
     const DcastSpec *val_spec = spec->data.dict.value;
@@ -750,7 +751,7 @@ cast_dict(PyObject *value, const DcastSpec *spec, DcastRules rules)
         PyObject *v = NULL;
         Py_ssize_t pos = 0;
         while (PyDict_Next(value, &pos, &k, &v)) {
-            if (cast_dict_entry(out, k, v, key_spec, val_spec, rules) == NULL) {
+            if (cast_dict_entry(out, k, v, key_spec, val_spec, rules, err) == NULL) {
                 Py_DECREF(out);
                 return NULL;
             }
@@ -781,7 +782,7 @@ cast_dict(PyObject *value, const DcastSpec *spec, DcastRules rules)
             PyObject *pair = NULL;
             while ((pair = PyIter_Next(iter)) != NULL) {
                 if (!PyTuple_Check(pair) || PyTuple_Size(pair) != 2) {
-                    dcast_set_validation_error("key-value pair", pair);
+                    dcast_err_set_type(err, "key-value pair", pair);
                     Py_DECREF(pair);
                     Py_DECREF(iter);
                     Py_DECREF(out);
@@ -789,7 +790,7 @@ cast_dict(PyObject *value, const DcastSpec *spec, DcastRules rules)
                 }
                 PyObject *k = PyTuple_GetItem(pair, 0);
                 PyObject *v = PyTuple_GetItem(pair, 1);
-                PyObject *ok = cast_dict_entry(out, k, v, key_spec, val_spec, rules);
+                PyObject *ok = cast_dict_entry(out, k, v, key_spec, val_spec, rules, err);
                 Py_DECREF(pair);
                 if (ok == NULL) {
                     Py_DECREF(iter);
@@ -812,7 +813,7 @@ cast_dict(PyObject *value, const DcastSpec *spec, DcastRules rules)
             if (PyErr_Occurred()) {
                 return NULL;
             }
-            dcast_set_validation_error("dict", value);
+            dcast_err_set_type(err, "dict", value);
             return NULL;
         }
         PyObject *out = PyDict_New();
@@ -821,6 +822,7 @@ cast_dict(PyObject *value, const DcastSpec *spec, DcastRules rules)
             return NULL;
         }
         PyObject *pair = NULL;
+        Py_ssize_t idx = 0;
         while ((pair = PyIter_Next(iter)) != NULL) {
             PyObject *k = NULL;
             PyObject *v = NULL;
@@ -831,19 +833,21 @@ cast_dict(PyObject *value, const DcastSpec *spec, DcastRules rules)
                 k = PyList_GetItem(pair, 0);
                 v = PyList_GetItem(pair, 1);
             } else {
-                dcast_set_validation_error("2-element tuple or list", pair);
+                dcast_err_set_type(err, "2-element tuple or list", pair);
+                dcast_err_push_index(err, idx);
                 Py_DECREF(pair);
                 Py_DECREF(iter);
                 Py_DECREF(out);
                 return NULL;
             }
-            PyObject *ok = cast_dict_entry(out, k, v, key_spec, val_spec, rules);
+            PyObject *ok = cast_dict_entry(out, k, v, key_spec, val_spec, rules, err);
             Py_DECREF(pair);
             if (ok == NULL) {
                 Py_DECREF(iter);
                 Py_DECREF(out);
                 return NULL;
             }
+            idx++;
         }
         Py_DECREF(iter);
         if (PyErr_Occurred()) {
@@ -853,48 +857,47 @@ cast_dict(PyObject *value, const DcastSpec *spec, DcastRules rules)
         return out;
     }
 
-    dcast_set_validation_error("dict", value);
+    dcast_err_set_type(err, "dict", value);
     return NULL;
 }
 
 static PyObject *
-cast_union(PyObject *value, const DcastSpec *spec, DcastRules rules)
+cast_union(PyObject *value, const DcastSpec *spec, DcastRules rules, DcastError *err)
 {
     Py_ssize_t count = spec->data.union_.count;
     DcastSpec **items = spec->data.union_.items;
 
     /* Pass 1: try exact match (Rule.NONE) first. */
     for (Py_ssize_t i = 0; i < count; i++) {
-        PyObject *res = dcast_datacast_spec(value, items[i], DCAST_RULES_NONE);
+        PyObject *res = dcast_datacast_spec(value, items[i], DCAST_RULES_NONE, NULL);
         if (res != NULL) {
             return res;
         }
-        if (!PyErr_ExceptionMatches(DcastValidationError)) {
+        if (PyErr_Occurred()) {
             return NULL;
         }
-        PyErr_Clear();
     }
 
     /* Pass 2: if coercion rules are enabled, try declared order with rules. */
     if (rules != DCAST_RULES_NONE) {
         for (Py_ssize_t i = 0; i < count; i++) {
-            PyObject *res = dcast_datacast_spec(value, items[i], rules);
+            PyObject *res = dcast_datacast_spec(value, items[i], rules, NULL);
             if (res != NULL) {
                 return res;
             }
-            if (!PyErr_ExceptionMatches(DcastValidationError)) {
+            if (PyErr_Occurred()) {
                 return NULL;
             }
-            PyErr_Clear();
         }
     }
 
-    dcast_set_validation_error("union member", value);
+    dcast_err_set_spec(err, spec, value);
     return NULL;
 }
 
 static PyObject *
-cast_dataclass(PyObject *value, const DcastSpec *spec, DcastRules rules)
+cast_dataclass(PyObject *value, const DcastSpec *spec,
+               DcastRules rules, DcastError *err)
 {
     PyObject *cls = spec->data.dataclass.cls;
     const DcastField *fields = spec->data.dataclass.fields;
@@ -916,13 +919,13 @@ cast_dataclass(PyObject *value, const DcastSpec *spec, DcastRules rules)
                 Py_DECREF(kwargs);
                 if (PyErr_ExceptionMatches(PyExc_AttributeError)) {
                     PyErr_Clear();
-                    PyErr_Format(DcastValidationError,
-                                 "Missing field %R", fields[i].name);
+                    dcast_err_set_msg(err, "Missing field %R", fields[i].name);
                 }
                 return NULL;
             }
-            PyObject *casted = dcast_datacast_spec(attr, fields[i].spec, rules);
+            PyObject *casted = dcast_datacast_spec(attr, fields[i].spec, rules, err);
             if (casted == NULL) {
+                dcast_err_push_field(err, fields[i].name);
                 Py_DECREF(attr);
                 Py_DECREF(kwargs);
                 return NULL;
@@ -963,14 +966,15 @@ cast_dataclass(PyObject *value, const DcastSpec *spec, DcastRules rules)
                     }
                     if (!fields[i].has_default) {
                         Py_DECREF(kwargs);
-                        PyErr_Format(DcastValidationError,
-                                     "Missing required field %R", fields[i].name);
+                        dcast_err_set_msg(err,
+                                          "Missing required field %R", fields[i].name);
                         return NULL;
                     }
                     continue;
                 }
-                PyObject *casted = dcast_datacast_spec(item, fields[i].spec, rules);
+                PyObject *casted = dcast_datacast_spec(item, fields[i].spec, rules, err);
                 if (casted == NULL) {
+                    dcast_err_push_field(err, fields[i].name);
                     Py_DECREF(kwargs);
                     return NULL;
                 }
@@ -1002,8 +1006,8 @@ cast_dataclass(PyObject *value, const DcastSpec *spec, DcastRules rules)
                         PyErr_Clear();
                         if (!fields[i].has_default) {
                             Py_DECREF(kwargs);
-                            PyErr_Format(DcastValidationError,
-                                         "Missing required field %R", fields[i].name);
+                            dcast_err_set_msg(err,
+                                              "Missing required field %R", fields[i].name);
                             return NULL;
                         }
                         continue;
@@ -1011,9 +1015,10 @@ cast_dataclass(PyObject *value, const DcastSpec *spec, DcastRules rules)
                     Py_DECREF(kwargs);
                     return NULL;
                 }
-                PyObject *casted = dcast_datacast_spec(item, fields[i].spec, rules);
+                PyObject *casted = dcast_datacast_spec(item, fields[i].spec, rules, err);
                 Py_DECREF(item);
                 if (casted == NULL) {
+                    dcast_err_push_field(err, fields[i].name);
                     Py_DECREF(kwargs);
                     return NULL;
                 }
@@ -1043,8 +1048,8 @@ cast_dataclass(PyObject *value, const DcastSpec *spec, DcastRules rules)
             if (fields[i].kw_only) {
                 if (!fields[i].has_default) {
                     Py_DECREF(kwargs);
-                    PyErr_Format(DcastValidationError,
-                                 "Missing required keyword-only field %R", fields[i].name);
+                    dcast_err_set_msg(
+                        err, "Missing required keyword-only field %R", fields[i].name);
                     return NULL;
                 }
                 continue;
@@ -1056,8 +1061,9 @@ cast_dataclass(PyObject *value, const DcastSpec *spec, DcastRules rules)
                     Py_DECREF(kwargs);
                     return NULL;
                 }
-                PyObject *casted = dcast_datacast_spec(item, fields[i].spec, rules);
+                PyObject *casted = dcast_datacast_spec(item, fields[i].spec, rules, err);
                 if (casted == NULL) {
+                    dcast_err_push_field(err, fields[i].name);
                     Py_DECREF(kwargs);
                     return NULL;
                 }
@@ -1070,16 +1076,15 @@ cast_dataclass(PyObject *value, const DcastSpec *spec, DcastRules rules)
                 pos_idx++;
             } else if (!fields[i].has_default) {
                 Py_DECREF(kwargs);
-                PyErr_Format(DcastValidationError,
-                             "Missing required field %R", fields[i].name);
+                dcast_err_set_msg(err, "Missing required field %R", fields[i].name);
                 return NULL;
             }
         }
         if (pos_idx < seq_len) {
             Py_DECREF(kwargs);
-            PyErr_Format(DcastValidationError,
-                         "Too many positional items: got %zd, expected at most %zd",
-                         seq_len, pos_idx);
+            dcast_err_set_msg(
+                err, "Too many positional items: got %zd, expected at most %zd",
+                seq_len, pos_idx);
             return NULL;
         }
         PyObject *res = dcast_call_dataclass(cls, kwargs);
@@ -1093,7 +1098,7 @@ cast_dataclass(PyObject *value, const DcastSpec *spec, DcastRules rules)
             if (PyErr_Occurred()) {
                 return NULL;
             }
-            dcast_set_validation_error("dataclass", value);
+            dcast_err_set_spec(err, spec, value);
             return NULL;
         }
         PyObject *kwargs = PyDict_New();
@@ -1108,8 +1113,8 @@ cast_dataclass(PyObject *value, const DcastSpec *spec, DcastRules rules)
                 if (!fields[i].has_default) {
                     Py_DECREF(kwargs);
                     Py_DECREF(iter);
-                    PyErr_Format(DcastValidationError,
-                                 "Missing required keyword-only field %R", fields[i].name);
+                    dcast_err_set_msg(
+                        err, "Missing required keyword-only field %R", fields[i].name);
                     return NULL;
                 }
                 continue;
@@ -1125,15 +1130,15 @@ cast_dataclass(PyObject *value, const DcastSpec *spec, DcastRules rules)
                 if (!fields[i].has_default) {
                     Py_DECREF(kwargs);
                     Py_DECREF(iter);
-                    PyErr_Format(DcastValidationError,
-                                 "Missing required field %R", fields[i].name);
+                    dcast_err_set_msg(err, "Missing required field %R", fields[i].name);
                     return NULL;
                 }
                 continue;
             }
-            PyObject *casted = dcast_datacast_spec(item, fields[i].spec, rules);
+            PyObject *casted = dcast_datacast_spec(item, fields[i].spec, rules, err);
             Py_DECREF(item);
             if (casted == NULL) {
+                dcast_err_push_field(err, fields[i].name);
                 Py_DECREF(kwargs);
                 Py_DECREF(iter);
                 return NULL;
@@ -1153,9 +1158,8 @@ cast_dataclass(PyObject *value, const DcastSpec *spec, DcastRules rules)
                 Py_DECREF(extra);
                 Py_DECREF(kwargs);
                 Py_DECREF(iter);
-                PyErr_Format(DcastValidationError,
-                             "Too many positional items: expected at most %zd",
-                             pos_count);
+                dcast_err_set_msg(
+                    err, "Too many positional items: expected at most %zd", pos_count);
                 return NULL;
             }
             if (PyErr_Occurred()) {
@@ -1170,12 +1174,13 @@ cast_dataclass(PyObject *value, const DcastSpec *spec, DcastRules rules)
         return res;
     }
 
-    dcast_set_validation_error("dataclass", value);
+    dcast_err_set_spec(err, spec, value);
     return NULL;
 }
 
 PyObject *
-dcast_datacast_spec(PyObject *value, const DcastSpec *spec, DcastRules rules)
+dcast_datacast_spec(PyObject *value, const DcastSpec *spec,
+                    DcastRules rules, DcastError *err)
 {
     if (Py_EnterRecursiveCall(" while casting value")) {
         return NULL;
@@ -1192,53 +1197,53 @@ dcast_datacast_spec(PyObject *value, const DcastSpec *spec, DcastRules rules)
                 Py_INCREF(Py_None);
                 result = Py_None;
             } else {
-                dcast_set_validation_error("None", value);
+                dcast_err_set_type(err, "None", value);
             }
             break;
         case SPEC_BOOL:
-            result = cast_bool(value, rules);
+            result = cast_bool(value, rules, err);
             break;
         case SPEC_INT:
-            result = cast_int(value, rules);
+            result = cast_int(value, rules, err);
             break;
         case SPEC_FLOAT:
-            result = cast_float(value, rules);
+            result = cast_float(value, rules, err);
             break;
         case SPEC_STR:
-            result = cast_str(value, rules);
+            result = cast_str(value, rules, err);
             break;
         case SPEC_BYTES:
-            result = cast_bytes(value, rules);
+            result = cast_bytes(value, rules, err);
             break;
         case SPEC_BYTEARRAY:
-            result = cast_bytearray(value, rules);
+            result = cast_bytearray(value, rules, err);
             break;
         case SPEC_COMPLEX:
-            result = cast_complex(value, rules);
+            result = cast_complex(value, rules, err);
             break;
         case SPEC_LIST:
-            result = cast_list(value, spec, rules);
+            result = cast_list(value, spec, rules, err);
             break;
         case SPEC_TUPLE_VAR:
-            result = cast_tuple_var(value, spec, rules);
+            result = cast_tuple_var(value, spec, rules, err);
             break;
         case SPEC_TUPLE_FIXED:
-            result = cast_tuple_fixed(value, spec, rules);
+            result = cast_tuple_fixed(value, spec, rules, err);
             break;
         case SPEC_SET:
-            result = cast_set_like(value, spec->data.set.item, 0, rules);
+            result = cast_set_like(value, spec->data.set.item, 0, rules, err);
             break;
         case SPEC_FROZENSET:
-            result = cast_set_like(value, spec->data.frozenset.item, 1, rules);
+            result = cast_set_like(value, spec->data.frozenset.item, 1, rules, err);
             break;
         case SPEC_DICT:
-            result = cast_dict(value, spec, rules);
+            result = cast_dict(value, spec, rules, err);
             break;
         case SPEC_UNION:
-            result = cast_union(value, spec, rules);
+            result = cast_union(value, spec, rules, err);
             break;
         case SPEC_DATACLASS:
-            result = cast_dataclass(value, spec, rules);
+            result = cast_dataclass(value, spec, rules, err);
             break;
     }
 
@@ -1274,12 +1279,23 @@ dcast_cast_with_default(PyObject *value, const DcastSpec *spec,
         }
     }
 
-    PyObject *result = dcast_datacast_spec(value, spec, rules);
-    if (result == NULL && default_val != NULL &&
-        PyErr_ExceptionMatches(DcastValidationError)) {
-        PyErr_Clear();
-        Py_INCREF(default_val);
-        return default_val;
+    if (default_val != NULL) {
+        PyObject *result = dcast_datacast_spec(value, spec, rules, NULL);
+        if (result == NULL && !PyErr_Occurred()) {
+            Py_INCREF(default_val);
+            return default_val;
+        }
+        return result;
+    }
+
+    DcastError err;
+    dcast_err_init(&err);
+    PyObject *result = dcast_datacast_spec(value, spec, rules, &err);
+    if (result == NULL) {
+        if (!PyErr_Occurred()) {
+            dcast_err_raise(&err);
+        }
+        dcast_err_clear(&err);
     }
     return result;
 }

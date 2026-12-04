@@ -255,16 +255,15 @@ dcast_validate_spec(PyObject *value, const DcastSpec *spec, DcastRules rules)
         return validate_strict(value, spec);
     }
 
-    PyObject *casted = dcast_datacast_spec(value, spec, rules);
+    PyObject *casted = dcast_datacast_spec(value, spec, rules, NULL);
     if (casted != NULL) {
         Py_DECREF(casted);
         return 1;
     }
-    if (PyErr_ExceptionMatches(DcastValidationError)) {
-        PyErr_Clear();
-        return 0;
+    if (PyErr_Occurred()) {
+        return -1;
     }
-    return -1;
+    return 0;
 }
 
 PyObject *

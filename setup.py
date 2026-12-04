@@ -7,6 +7,7 @@ ext_modules = [
             "csrc/module.c",
             "csrc/spec.c",
             "csrc/rules.c",
+            "csrc/error.c",
             "csrc/validate.c",
             "csrc/datacast.c",
             "csrc/caster.c",

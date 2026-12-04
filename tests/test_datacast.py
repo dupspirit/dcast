@@ -290,3 +290,115 @@ def test_caster():
         basic.cast("42", int, Rule.NONE)  # type: ignore[misc]
     with pytest.raises(TypeError):
         basic.validate("42", int, strict=True)  # type: ignore[call-arg]
+
+
+def test_error_messages_and_paths():
+    # Root mismatch includes value repr
+    with pytest.raises(dcast.ValidationError, match=r"^Expected int, got str \('abc'\)$"):
+        dcast.datacast("abc", int)
+
+    # Sequence index tracking (list, variadic tuple, fixed tuple, iterable)
+    with pytest.raises(
+        dcast.ValidationError, match=r"^At \[2\]: Expected int, got str \('bad'\)$"
+    ):
+        dcast.datacast([1, "2", "bad"], list[int])
+
+    with pytest.raises(
+        dcast.ValidationError, match=r"^At \[1\]: Expected int, got str \('x'\)$"
+    ):
+        dcast.datacast((1, "x"), tuple[int, ...])
+
+    with pytest.raises(
+        dcast.ValidationError, match=r"^At \[1\]: Expected str, got list \(\[\]\)$"
+    ):
+        dcast.datacast((1, []), tuple[int, str])
+
+    with pytest.raises(
+        dcast.ValidationError,
+        match=r"^At \[0\]: Expected tuple of length 2, got length 3$",
+    ):
+        dcast.datacast([(1, 2, 3)], list[tuple[int, int]])
+
+    with pytest.raises(
+        dcast.ValidationError, match=r"^At \[1\]: Expected int, got str \('bad'\)$"
+    ):
+        dcast.datacast((x for x in [1, "bad"]), list[int], Rule.EXTENDED)
+
+    # Mapping value vs key failure
+    with pytest.raises(
+        dcast.ValidationError, match=r"^At \['b'\]: Expected int, got str \('bad'\)$"
+    ):
+        dcast.datacast({"a": 1, "b": "bad"}, dict[str, int])
+
+    with pytest.raises(
+        dcast.ValidationError,
+        match=r"^At \[key 'bad'\]: Expected int, got str \('bad'\)$",
+    ):
+        dcast.datacast({"bad": "v"}, dict[int, str])
+
+    # Set item failure
+    with pytest.raises(
+        dcast.ValidationError, match=r"^At <item>: Expected int, got str \('x'\)$"
+    ):
+        dcast.datacast({"x"}, set[int])
+
+    # Dataclass field, nested path, positional sequence, missing field, wrong root type
+    with pytest.raises(
+        dcast.ValidationError,
+        match=r"^At children\[0\]\.children\[1\]\.value: Expected int, got str \('bad'\)$",
+    ):
+        dcast.datacast(
+            {"value": 1, "children": [{"value": 2, "children": [{"value": 3}, {"value": "bad"}]}]},
+            Node,
+        )
+
+    with pytest.raises(
+        dcast.ValidationError, match=r"^At \[1\]: Missing required field 'x'$"
+    ):
+        dcast.datacast([{"x": 1}, {"y": 2}], list[Point])
+
+    with pytest.raises(
+        dcast.ValidationError, match=r"^At y: Expected int, got str \('bad'\)$"
+    ):
+        dcast.datacast([1, "bad"], Point)
+
+    with pytest.raises(
+        dcast.ValidationError, match=r"^Expected Point, got int \(123\)$"
+    ):
+        dcast.datacast(123, Point)
+
+    # Union formats member types
+    with pytest.raises(
+        dcast.ValidationError,
+        match=r"^At \[0\]: Expected int \| None, got str \('abc'\)$",
+    ):
+        dcast.datacast(["abc"], list[int | None])
+
+    # Long value repr is truncated
+    long_str = "a" * 200
+    with pytest.raises(dcast.ValidationError) as exc_info:
+        dcast.datacast(long_str, int)
+    msg = str(exc_info.value)
+    assert msg.startswith("Expected int, got str ('aaaa")
+    assert msg.endswith("...)")
+    assert len(msg) < 120
+
+    # Broken __repr__ falls back safely
+    class BrokenRepr:
+        def __repr__(self) -> str:
+            raise RuntimeError("boom")
+
+    with pytest.raises(
+        dcast.ValidationError,
+        match=r"^Expected int, got BrokenRepr \(<unprintable BrokenRepr>\)$",
+    ):
+        dcast.datacast(BrokenRepr(), int)
+
+    # Deep nesting (> inline capacity of 16) expands path buffer cleanly
+    nested: dict = {"value": "bad"}
+    for _ in range(20):
+        nested = {"value": 1, "children": [nested]}
+    with pytest.raises(dcast.ValidationError) as exc_info:
+        dcast.datacast(nested, Node)
+    expected_path = ".".join(["children[0]"] * 20) + ".value"
+    assert str(exc_info.value) == f"At {expected_path}: Expected int, got str ('bad')"
