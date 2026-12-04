@@ -1,3 +1,5 @@
+from collections.abc import Iterable
+from enum import IntFlag
 from typing import Any, TypeVar, overload
 
 __version__: str
@@ -5,49 +7,95 @@ __version__: str
 T = TypeVar("T")
 D = TypeVar("D")
 
+RulesInput = int | Iterable[int]
+
 
 class ValidationError(ValueError): ...
+
+
+class Rule(IntFlag):
+    BOOL_FROM_INT: int
+    BOOL_FROM_STR: int
+    BOOL_FROM_ANY: int
+    INT_FROM_BOOL: int
+    INT_FROM_FLOAT_EXACT: int
+    INT_FROM_FLOAT_TRUNC: int
+    INT_FROM_STR: int
+    FLOAT_FROM_INT: int
+    FLOAT_FROM_BOOL: int
+    FLOAT_FROM_STR: int
+    COMPLEX_FROM_NUMERIC: int
+    COMPLEX_FROM_BOOL: int
+    COMPLEX_FROM_STR: int
+    STR_FROM_NUMERIC: int
+    STR_FROM_BOOL: int
+    STR_FROM_BYTES: int
+    STR_FROM_ANY: int
+    BYTES_FROM_BYTEARRAY: int
+    BYTES_FROM_STR: int
+    BYTEARRAY_FROM_BYTES: int
+    BYTEARRAY_FROM_STR: int
+    LIST_FROM_TUPLE: int
+    LIST_FROM_SET: int
+    LIST_FROM_ITER: int
+    LIST_FROM_STR: int
+    TUPLE_FROM_LIST: int
+    TUPLE_FROM_SET: int
+    TUPLE_FROM_ITER: int
+    TUPLE_FROM_STR: int
+    SET_FROM_ANYSET: int
+    SET_FROM_LIST: int
+    SET_FROM_TUPLE: int
+    SET_FROM_ITER: int
+    SET_FROM_STR: int
+    DICT_FROM_MAP: int
+    DICT_FROM_ITER: int
+    DATACLASS_FROM_MAP: int
+    DATACLASS_FROM_SEQ: int
+    DATACLASS_FROM_ITER: int
+
+    NONE: int
+    BASIC: int
+    EXTENDED: int
+    UNSAFE: int
+    ALL: int
 
 
 def validate(value: object, target: Any, *, strict: bool = True) -> bool:
     """Return True if value matches target.
 
     When strict is True, types must match exactly with no coercion.
+    When strict is False, checks castability under Rule.BASIC.
     """
     ...
 
 
 @overload
-def datacast(value: object, target: type[T], *, strict: bool = False) -> T:
-    """Cast value to target, raising ValidationError on mismatch.
-
-    When strict is True, types must match exactly with no coercion.
-    """
+def datacast(value: object, target: type[T], rules: RulesInput = ...) -> T:
+    """Cast value to target using the given coercion rules, raising ValidationError on mismatch."""
     ...
 @overload
-def datacast(value: object, target: type[T], *, strict: bool = False, default: D) -> T | D: ...
+def datacast(value: object, target: type[T], rules: RulesInput = ..., *, default: D) -> T | D: ...
 @overload
-def datacast(value: object, target: Any, *, strict: bool = False) -> Any: ...
+def datacast(value: object, target: Any, rules: RulesInput = ...) -> Any: ...
 @overload
-def datacast(value: object, target: Any, *, strict: bool = False, default: Any) -> Any: ...
+def datacast(value: object, target: Any, rules: RulesInput = ..., *, default: Any) -> Any: ...
 
 
 class Caster:
-    """Pre-configured validator and caster."""
+    """Immutable validator and caster with pre-configured coercion rules."""
 
-    strict: bool
-
-    def __init__(self, *, strict: bool = True) -> None: ...
-    def validate(self, value: object, target: Any, *, strict: bool | None = None) -> bool: ...
+    @property
+    def rules(self) -> Rule: ...
+    @property
+    def rule_names(self) -> tuple[str, ...]: ...
+    def __init__(self, rules: RulesInput = ...) -> None: ...
+    def validate(self, value: object, target: Any) -> bool: ...
     @overload
-    def datacast(self, value: object, target: type[T], *, strict: bool | None = None) -> T: ...
+    def datacast(self, value: object, target: type[T]) -> T: ...
     @overload
-    def datacast(
-        self, value: object, target: type[T], *, strict: bool | None = None, default: D
-    ) -> T | D: ...
+    def datacast(self, value: object, target: type[T], *, default: D) -> T | D: ...
     @overload
-    def datacast(self, value: object, target: Any, *, strict: bool | None = None) -> Any: ...
+    def datacast(self, value: object, target: Any) -> Any: ...
     @overload
-    def datacast(
-        self, value: object, target: Any, *, strict: bool | None = None, default: Any
-    ) -> Any: ...
+    def datacast(self, value: object, target: Any, *, default: Any) -> Any: ...

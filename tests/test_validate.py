@@ -191,14 +191,17 @@ def test_strict_is_keyword_only():
 
 
 def test_dataclass_mapping_and_instance():
-    assert dcast.validate({"x": 1, "y": 2}, Point) is True
-    assert dcast.validate({"x": 1}, Point) is True
-    assert dcast.validate({"y": 2}, Point) is False
+    # Strict mode requires an actual dataclass instance (dict/Mapping require Rule.DATACLASS_FROM_MAP)
+    assert dcast.validate({"x": 1, "y": 2}, Point) is False
+    assert dcast.validate({"x": 1, "y": 2}, Point, strict=False) is True
+    assert dcast.validate({"x": 1}, Point, strict=False) is True
+    assert dcast.validate({"y": 2}, Point, strict=False) is False
     assert dcast.validate({"x": "1"}, Point) is False
     assert dcast.validate({"x": "1"}, Point, strict=False) is True
 
     # Non-dict Mapping
-    assert dcast.validate(MappingProxyType({"x": 1, "y": 2}), Point) is True
+    assert dcast.validate(MappingProxyType({"x": 1, "y": 2}), Point) is False
+    assert dcast.validate(MappingProxyType({"x": 1, "y": 2}), Point, strict=False) is True
     assert dcast.validate(MappingProxyType({"x": "1"}), Point, strict=False) is True
 
     # Existing instances
@@ -218,9 +221,12 @@ def test_dataclass_sequence_and_recursive():
 
     # Required kw_only field cannot be satisfied by a positional sequence
     assert dcast.validate([1], KwPoint, strict=False) is False
-    assert dcast.validate({"x": 1, "y": 2}, KwPoint) is True
+    assert dcast.validate({"x": 1, "y": 2}, KwPoint) is False
+    assert dcast.validate({"x": 1, "y": 2}, KwPoint, strict=False) is True
+    assert dcast.validate(KwPoint(1, y=2), KwPoint) is True
 
     # Recursive dataclass
     tree = {"value": 1, "children": [{"value": 2}, {"value": "3", "children": []}]}
     assert dcast.validate(tree, Node) is False
     assert dcast.validate(tree, Node, strict=False) is True
+    assert dcast.validate(Node(1, [Node(2)]), Node) is True

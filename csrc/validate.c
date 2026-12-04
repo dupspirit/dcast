@@ -179,52 +179,6 @@ validate_dataclass(PyObject *value, const DcastSpec *spec)
         return 1;
     }
 
-    if (PyDict_Check(value)) {
-        for (Py_ssize_t i = 0; i < count; i++) {
-            PyObject *item = PyDict_GetItemWithError(value, fields[i].name);
-            if (item == NULL) {
-                if (PyErr_Occurred()) {
-                    return -1;
-                }
-                if (!fields[i].has_default) {
-                    return 0;
-                }
-                continue;
-            }
-            int ok = validate_strict(item, fields[i].spec);
-            if (ok <= 0) {
-                return ok;
-            }
-        }
-        return 1;
-    }
-
-    int is_mapping = PyObject_IsInstance(value, DcastMappingABC);
-    if (is_mapping < 0) {
-        return -1;
-    }
-    if (is_mapping) {
-        for (Py_ssize_t i = 0; i < count; i++) {
-            PyObject *item = PyObject_GetItem(value, fields[i].name);
-            if (item == NULL) {
-                if (PyErr_ExceptionMatches(PyExc_KeyError)) {
-                    PyErr_Clear();
-                    if (!fields[i].has_default) {
-                        return 0;
-                    }
-                    continue;
-                }
-                return -1;
-            }
-            int ok = validate_strict(item, fields[i].spec);
-            Py_DECREF(item);
-            if (ok <= 0) {
-                return ok;
-            }
-        }
-        return 1;
-    }
-
     return 0;
 }
 
@@ -295,13 +249,13 @@ validate_strict(PyObject *value, const DcastSpec *spec)
 }
 
 int
-dcast_validate_spec(PyObject *value, const DcastSpec *spec, int strict)
+dcast_validate_spec(PyObject *value, const DcastSpec *spec, DcastRules rules)
 {
-    if (strict) {
+    if (rules == DCAST_RULES_NONE) {
         return validate_strict(value, spec);
     }
 
-    PyObject *casted = dcast_datacast_loose(value, spec);
+    PyObject *casted = dcast_datacast_spec(value, spec, rules);
     if (casted != NULL) {
         Py_DECREF(casted);
         return 1;
@@ -332,7 +286,8 @@ dcast_py_validate(PyObject *self, PyObject *args, PyObject *kwargs)
         return NULL;
     }
 
-    int ok = dcast_validate_spec(value, spec, strict);
+    DcastRules rules = strict ? DCAST_RULES_NONE : DCAST_RULES_BASIC;
+    int ok = dcast_validate_spec(value, spec, rules);
     Py_DECREF(spec);
     if (ok < 0) {
         return NULL;

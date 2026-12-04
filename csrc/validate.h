@@ -4,10 +4,11 @@
 
 #include <Python.h>
 
+#include "rules.h"
 #include "spec.h"
 
 /* Returns 1 if valid, 0 if invalid, -1 on Python exception. */
-int dcast_validate_spec(PyObject *value, const DcastSpec *spec, int strict);
+int dcast_validate_spec(PyObject *value, const DcastSpec *spec, DcastRules rules);
 
 PyObject *dcast_py_validate(PyObject *self, PyObject *args, PyObject *kwargs);
 

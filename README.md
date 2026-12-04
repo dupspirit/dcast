@@ -1,11 +1,15 @@
-`dcast` is a Lightweight Python data validation and casting library built as a CPython (`abi3`) C extension with zero external dependencies. `dcast` focuses on validating and casting native Python types—with first-class support for `dataclass`.
+`dcast` is a lightweight Python data validation and casting library with zero external dependencies. It validates and converts values against native Python type annotations and `dataclass` definitions, keeping `validate` and `datacast` strictly aligned so that validation always reflects exact castability.
+
+Instead of relying on hidden heuristics, `dcast` exposes an explicit, composable coercion rule system (`Rule`). Each conversion is an individual `IntFlag` bit (`Rule.<TARGET>_FROM_<SOURCE>`) that can be combined with bitwise operators or chosen from built-in presets (`Rule.NONE`, `Rule.BASIC`, `Rule.EXTENDED`, `Rule.UNSAFE`, `Rule.ALL`). For reusable configurations, `Caster(rules)` stores the compiled rule mask immutably in C so every `.validate()` and `.datacast()` call runs with fixed, predictable behavior.
+
+Under the hood, `dcast` is implemented as a CPython Limited API (`Py_LIMITED_API` / `abi3`, Python 3.10+) C extension. Type annotations are compiled once into cached C specifications, and all validation and casting run directly in C using a single `uint64_t` bitmask for rule checks—delivering low overhead and consistent cross-version compatibility without third-party dependencies.
 
 **Key Goals**
 
 - **Fast**: Type annotations are compiled once in Python and executed in C (`Py_LIMITED_API` / `abi3`).
 - **Zero dependencies**: Relies only on the Python standard library.
 - **Native Python first**: Built around standard Python types and `dataclass`.
-- **Simple & predictable**: Minimal surface area with clear strict vs. non-strict behavior.
+- **Simple & predictable**: Minimal surface area with explicit, composable coercion rules (`Rule`).
 
 *Built with assistance from GitHub Copilot and Gemini.*
 
@@ -27,7 +31,7 @@ pip install -e ".[dev]"
 
 ```python
 from dataclasses import dataclass, field
-from dcast import validate, datacast, Caster
+from dcast import validate, datacast, Caster, Rule
 
 
 @dataclass
@@ -38,20 +42,25 @@ class User:
 
 
 # validate is strict by default (exact types required)
-validate({"name": "Alice", "age": 30}, User)          # True
-validate({"name": "Alice", "age": "30"}, User)        # False
+validate(User("Alice", 30), User)                        # True
+validate({"name": "Alice", "age": 30}, User)             # False
+validate({"name": "Alice", "age": "30"}, User, strict=False)  # True
 
-# datacast is non-strict by default (coerces safe conversions)
+# datacast uses Rule.BASIC by default (safe, predictable coercions)
 user = datacast({"name": "Alice", "age": "30"}, User)
 # User(name='Alice', age=30, tags=[])
 
 user = datacast(["Bob", "25", ("dev",)], User)
 # User(name='Bob', age=25, tags=['dev'])
 
-# Reusable strict caster (avoids repeating strict=True)
-strict_caster = Caster(strict=True)
-user = strict_caster.datacast({"name": "Alice", "age": 30}, User)
-# User(name='Alice', age=30, tags=[])
+# Strict casting with Rule.NONE (or custom rule combinations)
+datacast(42, int, Rule.NONE)                             # 42
+datacast(3.7, int, Rule.BASIC | Rule.INT_FROM_FLOAT_TRUNC)  # 3
+
+# Immutable C-level Caster with pre-configured rules
+strict_caster = Caster(Rule.NONE)
+strict_caster.validate(User("Alice", 30), User)          # True
+strict_caster.datacast(User("Alice", 30), User)          # User(name='Alice', age=30, tags=[])
 
 # Invalid input raises ValidationError (subclass of ValueError)
 datacast({"name": "Alice", "age": "not-an-int"}, User)
@@ -66,7 +75,7 @@ Return `True` if `value` matches `target`.
 **Parameters**
 - `value` (`object`): Input value to check.
 - `target` (`Any`): Target type annotation or `dataclass`.
-- `strict` (`bool`, default `True`, keyword-only): Require exact types with no coercion.
+- `strict` (`bool`, default `True`, keyword-only): When `True`, requires exact types (`Rule.NONE`). When `False`, checks castability under `Rule.BASIC`.
 
 **Returns**
 - `bool`: `True` if `value` is valid for `target`, otherwise `False`.
@@ -74,14 +83,14 @@ Return `True` if `value` matches `target`.
 **Raises**
 - `TypeError`: If `target` is not a supported type.
 
-### `datacast(value, target, *, strict=False, default=...) -> T`
+### `datacast(value, target, rules=Rule.BASIC, *, default=...) -> T`
 
-Cast `value` to `target`, constructing containers and `dataclass` instances as needed.
+Cast `value` to `target` using the specified coercion rules, constructing containers and `dataclass` instances as needed.
 
 **Parameters**
 - `value` (`object`): Input value to cast.
 - `target` (`type[T] | Any`): Target type annotation or `dataclass`.
-- `strict` (`bool`, default `False`, keyword-only): Require exact types with no coercion.
+- `rules` (`Rule | Iterable[Rule]`, default `Rule.BASIC`): Bitflag mask or iterable of `Rule` flags controlling allowed coercions. Pass `Rule.NONE` (or `()`) for exact-type matching.
 - `default` (`D`, optional, keyword-only): Value to return instead of raising `ValidationError` when casting fails.
 
 **Returns**
@@ -89,111 +98,121 @@ Cast `value` to `target`, constructing containers and `dataclass` instances as n
 
 **Raises**
 - `dcast.ValidationError`: If `value` cannot be cast to `target` and `default` is not provided.
-- `TypeError`: If `target` is not a supported type.
+- `TypeError`: If `target` is not a supported type or `rules` has an invalid type.
+- `ValueError`: If `rules` contains unknown or out-of-range bits.
 
-### `Caster(*, strict=True)`
+### `Caster(rules=Rule.BASIC)`
 
-Reusable validator and caster with pre-configured defaults.
+Immutable C-level validator and caster with pre-configured coercion rules.
 
 **Parameters**
-- `strict` (`bool`, default `True`, keyword-only): Default strictness used by `.validate()` and `.datacast()`.
+- `rules` (`Rule | Iterable[Rule]`, default `Rule.BASIC`): Coercion rules compiled into the `Caster` instance (cannot be mutated after construction).
 
-**Methods**
-- `validate(value, target, *, strict=None) -> bool`: Calls `dcast.validate` with `self.strict` unless `strict` is overridden.
-- `datacast(value, target, *, strict=None, default=...) -> T`: Calls `dcast.datacast` with `self.strict` unless `strict` is overridden.
+**Properties & Methods**
+- `rules` (`Rule`, read-only): The `Rule` bitmask configured on this instance.
+- `rule_names` (`tuple[str, ...]`, read-only): Names of all enabled rules on this instance.
+- `validate(value, target) -> bool`: Returns `True` if and only if `self.datacast(value, target)` succeeds.
+- `datacast(value, target, *, default=...) -> T`: Casts `value` to `target` under `self.rules`.
 
-## Supported Types & Coercion Rules
+## Supported Types
 
-`validate` and `datacast` share the same acceptance rules: `validate(value, target, strict=s)` is `True` if and only if `datacast(value, target, strict=s)` succeeds. Strict mode (default for `validate`) requires exact types with no coercion; non-strict mode (default for `datacast`) enables predictable, unambiguous conversions.
+`dcast` supports the following native Python types and type annotations:
 
-### Primitives
+- **Special**: `Any` / `object` (accepts any value unchanged), `None` / `NoneType` (accepts `None` only).
+- **Primitives**: `bool`, `int`, `float`, `complex`, `str`, `bytes`, `bytearray`.
+- **Collections**: `list` / `list[T]`, `tuple` / `tuple[T, ...]` / `tuple[T1, T2]` / `tuple[()]`, `set` / `set[T]`, `frozenset` / `frozenset[T]`, `dict` / `dict[K, V]`.
+- **Composite**: `Union` / `Optional` / `|` (runs an exact `Rule.NONE` pass across all branches first, then falls back to declared order with active rules), and `dataclass` (including defaults, `kw_only` fields, and recursive definitions).
 
-#### `Any` / `object`
+`validate` and `datacast` are strictly aligned: `validate(v, T, strict=True)` matches `datacast(v, T, Rule.NONE)`, `validate(v, T, strict=False)` matches `datacast(v, T, Rule.BASIC)`, and `caster.validate(v, T)` always matches `caster.datacast(v, T)`.
 
-Same whether **strict is true** or **strict is false**: accepts any value unchanged.
+## Coercion Rules
 
-#### `None` / `NoneType`
+Coercion behavior is controlled by composable `Rule` (`IntFlag`) bitflags (`Rule.<TARGET>_FROM_<SOURCE>`) and preset bitmasks (`Rule.NONE`, `Rule.BASIC`, `Rule.EXTENDED`, `Rule.UNSAFE`, `Rule.ALL`).
 
-Same whether **strict is true** or **strict is false**: accepts `None` only.
+### Rule Invariants
 
-#### `bool`
+- **`bool` vs `int`**: Because `bool` subclasses `int` in Python, `*_FROM_INT` and `*_FROM_NUMERIC` rules explicitly exclude `bool`. Coercing `bool` is always opt-in via `*_FROM_BOOL`.
+- **`*_FROM_ITER` exclusions**: `*_FROM_ITER` rules accept generic iterables (generators, `range`, views, etc.) **excluding `str`, `bytes`, `bytearray`, and `Mapping`**, preventing accidental string splitting or dict key iteration.
 
-When **strict is true**, only `bool` (`True` / `False`) is accepted.
+### Rule Table
 
-When **strict is false**, accepts `int` values `0` and `1` (other integers fail) and case-insensitive strings `"true"`, `"false"`, `"1"`, `"0"` with surrounding ASCII whitespace trimmed (other strings such as `"yes"` fail).
+All flags below are members of `Rule` (e.g., `Rule.BOOL_FROM_INT`).
 
-#### `int`
+| Target | Rule | Behavior |
+|---|---|---|
+| **bool** | `BOOL_FROM_INT` | `int` (non-`bool`) `0`/`1` → `False`/`True` |
+| | `BOOL_FROM_STR` | Trimmed ASCII case-insensitive `"true"`/`"1"` → `True`, `"false"`/`"0"` → `False` |
+| | `BOOL_FROM_ANY` *(unsafe)* | Any object via `bool(value)` |
+| **int** | `INT_FROM_BOOL` | `True` → `1`, `False` → `0` |
+| | `INT_FROM_FLOAT_EXACT` | Finite whole `float` (`3.0` → `3`; rejects `3.5`, `nan`, `inf`) |
+| | `INT_FROM_FLOAT_TRUNC` *(unsafe)* | Any finite `float` truncated toward zero (`3.7` → `3`; rejects `nan`, `inf`) |
+| | `INT_FROM_STR` | Base-10 integer string via `int(s)` (trimmed) |
+| **float** | `FLOAT_FROM_INT` | `int` (non-`bool`) → `float` (rejects overflow) |
+| | `FLOAT_FROM_BOOL` | `bool` → `1.0` / `0.0` |
+| | `FLOAT_FROM_STR` | Float string via `float(s)` (trimmed) |
+| **complex** | `COMPLEX_FROM_NUMERIC` | `int` (non-`bool`) or `float` → `complex(x, 0.0)` |
+| | `COMPLEX_FROM_BOOL` | `bool` → `1+0j` / `0+0j` |
+| | `COMPLEX_FROM_STR` | Complex string via `complex(s)` (trimmed) |
+| **str** | `STR_FROM_NUMERIC` | `int` (non-`bool`), `float`, `complex` → `str(x)` |
+| | `STR_FROM_BOOL` | `bool` → `"True"` / `"False"` |
+| | `STR_FROM_BYTES` | `bytes` / `bytearray` → strict UTF-8 decode |
+| | `STR_FROM_ANY` *(unsafe)* | Any object via `str(value)` |
+| **bytes** | `BYTES_FROM_BYTEARRAY` | `bytearray` → `bytes` |
+| | `BYTES_FROM_STR` | `str` → UTF-8 encode |
+| **bytearray** | `BYTEARRAY_FROM_BYTES` | `bytes` → `bytearray` |
+| | `BYTEARRAY_FROM_STR` | `str` → UTF-8 encode |
+| **list** | `LIST_FROM_TUPLE` | `tuple` → `list` |
+| | `LIST_FROM_SET` | `set` / `frozenset` → `list` |
+| | `LIST_FROM_ITER` | Any iterable (excl. `str`, `bytes`, `bytearray`, `Mapping`) → `list` |
+| | `LIST_FROM_STR` *(unsafe)* | `str` → `list(s)` (1-char strings) |
+| **tuple** *(var & fixed)* | `TUPLE_FROM_LIST` | `list` → `tuple` |
+| | `TUPLE_FROM_SET` | `set` / `frozenset` → `tuple` |
+| | `TUPLE_FROM_ITER` | Any iterable (excl. `str`, `bytes`, `bytearray`, `Mapping`) → `tuple` |
+| | `TUPLE_FROM_STR` *(unsafe)* | `str` → `tuple(s)` (1-char strings) |
+| **set / frozenset** | `SET_FROM_ANYSET` | `set` ↔ `frozenset` |
+| | `SET_FROM_LIST` | `list` → `set` / `frozenset` |
+| | `SET_FROM_TUPLE` | `tuple` → `set` / `frozenset` |
+| | `SET_FROM_ITER` | Any iterable (excl. `str`, `bytes`, `bytearray`, `Mapping`) → `set` / `frozenset` |
+| | `SET_FROM_STR` *(unsafe)* | `str` → `set(s)` / `frozenset(s)` |
+| **dict** | `DICT_FROM_MAP` | Any `collections.abc.Mapping` → `dict` |
+| | `DICT_FROM_ITER` | Iterable of 2-item `tuple`/`list` pairs (excl. `str`, `bytes`, `bytearray`, `Mapping`) → `dict` |
+| **dataclass** | `DATACLASS_FROM_MAP` | `dict` or `Mapping` → dataclass (keyword fields) |
+| | `DATACLASS_FROM_SEQ` | `list` or `tuple` → dataclass (positional non-`kw_only` fields) |
+| | `DATACLASS_FROM_ITER` | Any iterable (excl. `str`, `bytes`, `bytearray`, `Mapping`) → dataclass (positional non-`kw_only` fields) |
 
-When **strict is true**, only `int` is accepted (`bool` is excluded).
+### Rule Presets
 
-When **strict is false**, `bool` converts to `1`/`0`, finite whole `float` values convert to `int` (`3.0` → `3`, while `3.5`, `inf`, and `nan` fail), and integer strings are parsed via `int(s)`.
+- **`Rule.NONE`** (`0`): Exact types only (strict mode).
+- **`Rule.BASIC`** *(default for `datacast`)*:
+  `BOOL_FROM_INT | BOOL_FROM_STR | INT_FROM_BOOL | INT_FROM_FLOAT_EXACT | INT_FROM_STR | FLOAT_FROM_INT | FLOAT_FROM_STR | COMPLEX_FROM_NUMERIC | COMPLEX_FROM_STR | STR_FROM_NUMERIC | STR_FROM_BYTES | BYTES_FROM_BYTEARRAY | BYTES_FROM_STR | BYTEARRAY_FROM_BYTES | BYTEARRAY_FROM_STR | LIST_FROM_TUPLE | TUPLE_FROM_LIST | SET_FROM_ANYSET | SET_FROM_LIST | SET_FROM_TUPLE | DICT_FROM_MAP | DATACLASS_FROM_MAP | DATACLASS_FROM_SEQ`
+- **`Rule.EXTENDED`**:
+  `BASIC | FLOAT_FROM_BOOL | COMPLEX_FROM_BOOL | STR_FROM_BOOL | LIST_FROM_SET | LIST_FROM_ITER | TUPLE_FROM_SET | TUPLE_FROM_ITER | SET_FROM_ITER | DICT_FROM_ITER | DATACLASS_FROM_ITER`
+- **`Rule.UNSAFE`**:
+  `BOOL_FROM_ANY | INT_FROM_FLOAT_TRUNC | STR_FROM_ANY | LIST_FROM_STR | TUPLE_FROM_STR | SET_FROM_STR`
+- **`Rule.ALL`**:
+  `EXTENDED | UNSAFE`
 
-#### `float`
+## Rule Precedence
 
-When **strict is true**, only `float` is accepted.
+Exact type matches always succeed before any coercion rule is consulted. When multiple enabled rules apply to the same input type, the C implementation evaluates them in the following priority order:
 
-When **strict is false**, `int` (excluding `bool`, rejecting values that overflow `float`) and numeric strings parsed via `float(s)` are converted to `float`.
+### `bool`
 
-#### `complex`
+Specific rules parse `0`/`1` and `"true"`/`"false"`/`"1"`/`"0"` semantically (e.g., `"false"` → `False`, not `bool("false") == True`). Unmatched values (e.g., `2`, `"yes"`) fall through to `BOOL_FROM_ANY`.
 
-When **strict is true**, only `complex` is accepted.
+1. `BOOL_FROM_INT` / `BOOL_FROM_STR`
+2. `BOOL_FROM_ANY`
 
-When **strict is false**, `float`, `int` (excluding `bool`, rejecting values that overflow `float`), and strings parsed via `complex(s)` are converted to `complex`.
+### `str`
 
-#### `str`
+`bytes` and `bytearray` decode via strict UTF-8 rather than calling `str(b"...")`. Invalid UTF-8 raises `ValidationError` and does **not** fall through to `STR_FROM_ANY`.
 
-When **strict is true**, only `str` is accepted.
+1. `STR_FROM_BYTES`
+2. `STR_FROM_ANY`
 
-When **strict is false**, `int` (including `bool`) and `float` are converted via `str()`, and `bytes`/`bytearray` are decoded as strict UTF-8 (invalid UTF-8 fails).
+### `int`
 
-#### `bytes`
+Truncation is a strict superset of exact whole-float conversion, so enabling both truncates any finite `float` toward zero (`3.7` → `3`).
 
-When **strict is true**, only `bytes` is accepted.
-
-When **strict is false**, `bytearray` is copied to `bytes`, and `str` is encoded as UTF-8 (unencodable surrogates fail).
-
-#### `bytearray`
-
-When **strict is true**, only `bytearray` is accepted.
-
-When **strict is false**, `bytes` is copied to `bytearray`, and `str` is encoded as UTF-8 (unencodable surrogates fail).
-
-### Collections
-
-#### `list` / `list[T]`
-
-When **strict is true**, only `list` is accepted, with every item validated strictly against `T`.
-
-When **strict is false**, accepts `list` or `tuple` (not `str`, `bytes`, or arbitrary iterables) and coerces each item against `T`.
-
-#### `tuple` / `tuple[T, ...]` / `tuple[T1, T2]` / `tuple[()]`
-
-When **strict is true**, only `tuple` is accepted, enforcing item types and exact length for fixed-length tuples.
-
-When **strict is false**, accepts `tuple` or `list` and coerces each item, while still enforcing exact length for fixed-length tuples.
-
-#### `set` / `set[T]` & `frozenset` / `frozenset[T]`
-
-When **strict is true**, requires the exact container type (`set` vs `frozenset`), with every item validated strictly against `T`.
-
-When **strict is false**, accepts `set`, `frozenset`, `list`, or `tuple` and coerces each item against `T`; fails if any resulting item is unhashable.
-
-#### `dict` / `dict[K, V]`
-
-When **strict is true**, only `dict` is accepted, with keys and values validated strictly against `K` and `V`.
-
-When **strict is false**, still requires a `dict` at the outer level, but coerces keys against `K` and values against `V`.
-
-### Composite Types
-
-#### `Union` / `Optional` / `|`
-
-When **strict is true**, tries branches in declared order and returns the first strict match.
-
-When **strict is false**, runs a strict pass across all branches first and only falls back to a non-strict pass in declared order if none matched strictly—so `datacast(42, str | int, strict=False)` keeps `42` as `int` instead of coercing it to `"42"`.
-
-#### `dataclass`
-
-When **strict is true**, accepts an existing instance (validating its fields and returning the instance unchanged when no field changes), a `dict`, or any `collections.abc.Mapping` keyed by field name. Fields with defaults may be omitted.
-
-When **strict is false**, additionally accepts a `list` or `tuple` mapped positionally to non-`kw_only` fields (extra items or missing required `kw_only` fields fail), and coerces each field value according to its type. Recursive definitions (e.g. `Node.children: list[Node]`) are supported.
+1. `INT_FROM_FLOAT_TRUNC`
+2. `INT_FROM_FLOAT_EXACT`

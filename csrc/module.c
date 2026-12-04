@@ -1,7 +1,9 @@
 /* CPython abi3 module entrypoint for dcast._core. */
 #include <Python.h>
 
+#include "caster.h"
 #include "datacast.h"
+#include "rules.h"
 #include "spec.h"
 #include "validate.h"
 
@@ -9,13 +11,16 @@ static PyMethodDef dcast_methods[] = {
     {"validate", (PyCFunction)dcast_py_validate, METH_VARARGS | METH_KEYWORDS,
      "validate(value, target, *, strict=True)\n--\n\n"
      "Return True if value matches target.\n\n"
-     "When strict is True, types must match exactly with no coercion."},
+     "When strict is True, types must match exactly with no coercion.\n"
+     "When strict is False, checks castability under Rule.BASIC."},
     {"datacast", (PyCFunction)dcast_py_datacast, METH_VARARGS | METH_KEYWORDS,
-     "datacast(value, target, *, strict=False, default=...)\n--\n\n"
-     "Cast value to target, raising ValidationError on mismatch unless default is provided.\n\n"
-     "When strict is True, types must match exactly with no coercion."},
+     "datacast(value, target, rules=Rule.BASIC, *, default=...)\n--\n\n"
+     "Cast value to target using the given coercion rules.\n\n"
+     "Raises ValidationError on mismatch unless default is provided."},
     {"set_compiler", dcast_py_set_compiler, METH_O,
      "Register the Python spec compiler callable."},
+    {"set_rule_type", dcast_py_set_rule_type, METH_O,
+     "Register the Python Rule IntFlag type."},
     {"spec_primitive", dcast_py_spec_primitive, METH_O,
      "Create a primitive Spec."},
     {"spec_list", dcast_py_spec_list, METH_O,
@@ -54,7 +59,9 @@ PyInit__core(void)
     if (module == NULL) {
         return NULL;
     }
-    if (dcast_spec_init(module) < 0) {
+    if (dcast_spec_init(module) < 0 ||
+        dcast_rules_init(module) < 0 ||
+        dcast_caster_init(module) < 0) {
         Py_DECREF(module);
         return NULL;
     }
