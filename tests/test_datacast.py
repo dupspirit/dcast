@@ -247,7 +247,7 @@ def test_caster():
     assert basic.rules == Rule.BASIC
     assert repr(basic) == "Caster(Rule.BASIC)"
     assert basic.validate("42", int) is True
-    assert basic.datacast(["1", "2"], Point) == Point(1, 2)
+    assert basic.cast(["1", "2"], Point) == Point(1, 2)
 
     strict_caster = dcast.Caster(Rule.NONE)
     assert strict_caster.rules == Rule.NONE
@@ -255,17 +255,17 @@ def test_caster():
     assert strict_caster.rule_names == ()
     assert strict_caster.validate("42", int) is False
     with pytest.raises(dcast.ValidationError):
-        strict_caster.datacast("42", int)
+        strict_caster.cast("42", int)
 
-    # default support on Caster.datacast
-    assert basic.datacast("nope", int, default=-1) == -1
-    assert basic.datacast("nope", int, default=None) is None
-    assert strict_caster.datacast("42", int, default=None) is None
+    # default support on Caster.cast
+    assert basic.cast("nope", int, default=-1) == -1
+    assert basic.cast("nope", int, default=None) is None
+    assert strict_caster.cast("42", int, default=None) is None
     with pytest.raises(TypeError):
-        basic.datacast(1, range, default=None)
+        basic.cast(1, range, default=None)
 
-    # Caster.datacast does not accept a rules override
+    # Caster.cast does not accept a rules override
     with pytest.raises(TypeError):
-        basic.datacast("42", int, Rule.NONE)  # type: ignore[misc]
+        basic.cast("42", int, Rule.NONE)  # type: ignore[misc]
     with pytest.raises(TypeError):
         basic.validate("42", int, strict=True)  # type: ignore[call-arg]

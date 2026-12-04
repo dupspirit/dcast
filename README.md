@@ -1,6 +1,6 @@
 `dcast` is a lightweight Python data validation and casting library with zero external dependencies. It validates and converts values against native Python type annotations and `dataclass` definitions, keeping `validate` and `datacast` strictly aligned so that validation always reflects exact castability.
 
-Instead of relying on hidden heuristics, `dcast` exposes an explicit, composable coercion rule system (`Rule`). Each conversion is an individual `IntFlag` bit (`Rule.<TARGET>_FROM_<SOURCE>`) that can be combined with bitwise operators or chosen from built-in presets (`Rule.NONE`, `Rule.BASIC`, `Rule.EXTENDED`, `Rule.UNSAFE`, `Rule.ALL`). For reusable configurations, `Caster(rules)` stores the compiled rule mask immutably in C so every `.validate()` and `.datacast()` call runs with fixed, predictable behavior.
+Instead of relying on hidden heuristics, `dcast` exposes an explicit, composable coercion rule system (`Rule`). Each conversion is an individual `IntFlag` bit (`Rule.<TARGET>_FROM_<SOURCE>`) that can be combined with bitwise operators or chosen from built-in presets (`Rule.NONE`, `Rule.BASIC`, `Rule.EXTENDED`, `Rule.UNSAFE`, `Rule.ALL`). For reusable configurations, `Caster(rules)` stores the compiled rule mask immutably in C so every `.validate()` and `.cast()` call runs with fixed, predictable behavior.
 
 Under the hood, `dcast` is implemented as a CPython Limited API (`Py_LIMITED_API` / `abi3`, Python 3.10+) C extension. Type annotations are compiled once into cached C specifications, and all validation and casting run directly in C using a single `uint64_t` bitmask for rule checks—delivering low overhead and consistent cross-version compatibility without third-party dependencies.
 
@@ -60,7 +60,7 @@ datacast(3.7, int, Rule.BASIC | Rule.INT_FROM_FLOAT_TRUNC)  # 3
 # Immutable C-level Caster with pre-configured rules
 strict_caster = Caster(Rule.NONE)
 strict_caster.validate(User("Alice", 30), User)          # True
-strict_caster.datacast(User("Alice", 30), User)          # User(name='Alice', age=30, tags=[])
+strict_caster.cast(User("Alice", 30), User)              # User(name='Alice', age=30, tags=[])
 
 # Invalid input raises ValidationError (subclass of ValueError)
 datacast({"name": "Alice", "age": "not-an-int"}, User)
@@ -109,10 +109,10 @@ Immutable C-level validator and caster with pre-configured coercion rules.
 - `rules` (`Rule | Iterable[Rule]`, default `Rule.BASIC`): Coercion rules compiled into the `Caster` instance (cannot be mutated after construction).
 
 **Properties & Methods**
-- `rules` (`Rule`, read-only): The `Rule` bitmask configured on this instance.
+- `rules` (`Rule`, read-only): The `Rule` bitmask configured on this instance. Numeric bit values are internal and may change across versions—use `Rule.*` flags in code and `rule_names` for persistence.
 - `rule_names` (`tuple[str, ...]`, read-only): Names of all enabled rules on this instance.
-- `validate(value, target) -> bool`: Returns `True` if and only if `self.datacast(value, target)` succeeds.
-- `datacast(value, target, *, default=...) -> T`: Casts `value` to `target` under `self.rules`.
+- `validate(value, target) -> bool`: Returns `True` if and only if `self.cast(value, target)` succeeds.
+- `cast(value, target, *, default=...) -> T`: Casts `value` to `target` under `self.rules`.
 
 ## Supported Types
 
@@ -123,7 +123,7 @@ Immutable C-level validator and caster with pre-configured coercion rules.
 - **Collections**: `list` / `list[T]`, `tuple` / `tuple[T, ...]` / `tuple[T1, T2]` / `tuple[()]`, `set` / `set[T]`, `frozenset` / `frozenset[T]`, `dict` / `dict[K, V]`.
 - **Composite**: `Union` / `Optional` / `|` (runs an exact `Rule.NONE` pass across all branches first, then falls back to declared order with active rules), and `dataclass` (including defaults, `kw_only` fields, and recursive definitions).
 
-`validate` and `datacast` are strictly aligned: `validate(v, T, strict=True)` matches `datacast(v, T, Rule.NONE)`, `validate(v, T, strict=False)` matches `datacast(v, T, Rule.BASIC)`, and `caster.validate(v, T)` always matches `caster.datacast(v, T)`.
+`validate` and `datacast` are strictly aligned: `validate(v, T, strict=True)` matches `datacast(v, T, Rule.NONE)`, `validate(v, T, strict=False)` matches `datacast(v, T, Rule.BASIC)`, and `caster.validate(v, T)` always matches `caster.cast(v, T)`.
 
 ## Coercion Rules
 

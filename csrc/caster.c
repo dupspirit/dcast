@@ -97,7 +97,7 @@ caster_validate(PyObject *obj, PyObject *args, PyObject *kwargs)
 }
 
 static PyObject *
-caster_datacast(PyObject *obj, PyObject *args, PyObject *kwargs)
+caster_cast(PyObject *obj, PyObject *args, PyObject *kwargs)
 {
     DcastCaster *self = (DcastCaster *)obj;
     static char *kwlist[] = {"value", "target", "default", NULL};
@@ -106,7 +106,7 @@ caster_datacast(PyObject *obj, PyObject *args, PyObject *kwargs)
     PyObject *default_val = NULL;
 
     if (!PyArg_ParseTupleAndKeywords(
-            args, kwargs, "OO|$O:datacast", kwlist, &value, &target, &default_val)) {
+            args, kwargs, "OO|$O:cast", kwlist, &value, &target, &default_val)) {
         return NULL;
     }
 
@@ -130,15 +130,17 @@ static PyMethodDef caster_methods[] = {
     {"validate", (PyCFunction)caster_validate, METH_VARARGS | METH_KEYWORDS,
      "validate(value, target)\n--\n\n"
      "Return True if value matches target under this Caster's rules."},
-    {"datacast", (PyCFunction)caster_datacast, METH_VARARGS | METH_KEYWORDS,
-     "datacast(value, target, *, default=...)\n--\n\n"
+    {"cast", (PyCFunction)caster_cast, METH_VARARGS | METH_KEYWORDS,
+     "cast(value, target, *, default=...)\n--\n\n"
      "Cast value to target under this Caster's rules."},
     {NULL, NULL, 0, NULL},
 };
 
 static PyGetSetDef caster_getset[] = {
     {"rules", caster_get_rules, NULL,
-     "Read-only Rule bitmask configured on this Caster.", NULL},
+     "Read-only Rule bitmask configured on this Caster.\n\n"
+     "Numeric bit values are internal and may change across versions; "
+     "use Rule flags in code and rule_names for persistence.", NULL},
     {"rule_names", caster_get_rule_names, NULL,
      "Read-only tuple of enabled rule names on this Caster.", NULL},
     {NULL, NULL, NULL, NULL, NULL},

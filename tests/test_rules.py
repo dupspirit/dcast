@@ -206,7 +206,7 @@ def test_caster_immutability_and_alignment():
         for val, target in samples:
             ok = caster.validate(val, target)
             try:
-                caster.datacast(val, target)
+                caster.cast(val, target)
                 succeeded = True
             except ValidationError:
                 succeeded = False
