@@ -1,4 +1,5 @@
 #include "datacast.h"
+#include "validate.h"
 
 #include <math.h>
 #include <string.h>
@@ -1246,6 +1247,44 @@ dcast_datacast_spec(PyObject *value, const DcastSpec *spec, DcastRules rules)
 }
 
 PyObject *
+dcast_cast_with_default(PyObject *value, const DcastSpec *spec,
+                        DcastRules rules, PyObject *default_val)
+{
+    if (default_val != NULL && default_val != Py_None) {
+        int ok = dcast_validate_spec(default_val, spec, DCAST_RULES_NONE);
+        if (ok < 0) {
+            return NULL;
+        }
+        if (!ok) {
+            PyObject *type_name = PyObject_GetAttrString(
+                (PyObject *)Py_TYPE(default_val), "__name__");
+            if (type_name != NULL) {
+                PyErr_Format(
+                    PyExc_TypeError,
+                    "default must be None or match target type strictly, got %S",
+                    type_name);
+                Py_DECREF(type_name);
+            } else {
+                PyErr_Clear();
+                PyErr_SetString(
+                    PyExc_TypeError,
+                    "default must be None or match target type strictly");
+            }
+            return NULL;
+        }
+    }
+
+    PyObject *result = dcast_datacast_spec(value, spec, rules);
+    if (result == NULL && default_val != NULL &&
+        PyErr_ExceptionMatches(DcastValidationError)) {
+        PyErr_Clear();
+        Py_INCREF(default_val);
+        return default_val;
+    }
+    return result;
+}
+
+PyObject *
 dcast_py_datacast(PyObject *self, PyObject *args, PyObject *kwargs)
 {
     (void)self;
@@ -1273,13 +1312,7 @@ dcast_py_datacast(PyObject *self, PyObject *args, PyObject *kwargs)
         return NULL;
     }
 
-    PyObject *result = dcast_datacast_spec(value, spec, rules);
+    PyObject *result = dcast_cast_with_default(value, spec, rules, default_val);
     Py_DECREF(spec);
-    if (result == NULL && default_val != NULL &&
-        PyErr_ExceptionMatches(DcastValidationError)) {
-        PyErr_Clear();
-        Py_INCREF(default_val);
-        return default_val;
-    }
     return result;
 }

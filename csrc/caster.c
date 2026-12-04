@@ -115,14 +115,8 @@ caster_cast(PyObject *obj, PyObject *args, PyObject *kwargs)
         return NULL;
     }
 
-    PyObject *result = dcast_datacast_spec(value, spec, self->rules);
+    PyObject *result = dcast_cast_with_default(value, spec, self->rules, default_val);
     Py_DECREF(spec);
-    if (result == NULL && default_val != NULL &&
-        PyErr_ExceptionMatches(DcastValidationError)) {
-        PyErr_Clear();
-        Py_INCREF(default_val);
-        return default_val;
-    }
     return result;
 }
 

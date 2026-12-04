@@ -66,39 +66,39 @@ strict_caster.cast(User("Alice", 30), User)              # User(name='Alice', ag
 datacast({"name": "Alice", "age": "not-an-int"}, User)
 ```
 
-## Features
+## API Reference
 
 ### `validate(value, target, *, strict=True) -> bool`
 
-Return `True` if `value` matches `target`.
+Return `True` if `value` matches the `target` type.
 
 **Parameters**
 - `value` (`object`): Input value to check.
-- `target` (`Any`): Target type annotation or `dataclass`.
+- `target` (`type | Any`): Target type, typing annotation, or `dataclass` (e.g., `int`, `list[str]`, `int | None`, `User`).
 - `strict` (`bool`, default `True`, keyword-only): When `True`, requires exact types (`Rule.NONE`). When `False`, checks castability under `Rule.BASIC`.
 
 **Returns**
-- `bool`: `True` if `value` is valid for `target`, otherwise `False`.
+- `bool`: `True` if `value` is valid for the `target` type, otherwise `False`.
 
 **Raises**
 - `TypeError`: If `target` is not a supported type.
 
 ### `datacast(value, target, rules=Rule.BASIC, *, default=...) -> T`
 
-Cast `value` to `target` using the specified coercion rules, constructing containers and `dataclass` instances as needed.
+Cast `value` to the `target` type using the specified coercion rules, constructing containers and `dataclass` instances as needed.
 
 **Parameters**
 - `value` (`object`): Input value to cast.
-- `target` (`type[T] | Any`): Target type annotation or `dataclass`.
+- `target` (`type[T] | Any`): Target type, typing annotation, or `dataclass` (e.g., `int`, `list[str]`, `int | None`, `User`).
 - `rules` (`Rule | Iterable[Rule]`, default `Rule.BASIC`): Bitflag mask or iterable of `Rule` flags controlling allowed coercions. Pass `Rule.NONE` (or `()`) for exact-type matching.
-- `default` (`D`, optional, keyword-only): Value to return instead of raising `ValidationError` when casting fails.
+- `default` (`T | None`, optional, keyword-only): Value to return instead of raising `ValidationError` when casting fails. Must be `None` or strictly match `target` (`Rule.NONE`); validated eagerly on every call.
 
 **Returns**
-- `T` (or `D` if casting fails and `default` is provided): The validated or coerced instance of `target`.
+- `T` (or `T | None` when `default=None`): The validated or coerced instance of `target`.
 
 **Raises**
 - `dcast.ValidationError`: If `value` cannot be cast to `target` and `default` is not provided.
-- `TypeError`: If `target` is not a supported type or `rules` has an invalid type.
+- `TypeError`: If `target` is not a supported type, `rules` has an invalid type, or `default` is neither `None` nor an exact match for `target`.
 - `ValueError`: If `rules` contains unknown or out-of-range bits.
 
 ### `Caster(rules=Rule.BASIC)`
@@ -111,8 +111,8 @@ Immutable C-level validator and caster with pre-configured coercion rules.
 **Properties & Methods**
 - `rules` (`Rule`, read-only): The `Rule` bitmask configured on this instance. Numeric bit values are internal and may change across versions—use `Rule.*` flags in code and `rule_names` for persistence.
 - `rule_names` (`tuple[str, ...]`, read-only): Names of all enabled rules on this instance.
-- `validate(value, target) -> bool`: Returns `True` if and only if `self.cast(value, target)` succeeds.
-- `cast(value, target, *, default=...) -> T`: Casts `value` to `target` under `self.rules`.
+- `validate(value, target) -> bool`: Checks whether `value` matches the `target` type; returns `True` if and only if `self.cast(value, target)` succeeds.
+- `cast(value, target, *, default=...) -> T | None`: Casts `value` to the `target` type under `self.rules`. `default`, if provided, must be `None` or strictly match `target` (`Rule.NONE`, validated eagerly; returns `T` when `default: T` and `T | None` when `default=None`).
 
 ## Supported Types
 

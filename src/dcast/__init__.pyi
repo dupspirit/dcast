@@ -5,7 +5,6 @@ from typing import Any, TypeVar, overload
 __version__: str
 
 T = TypeVar("T")
-D = TypeVar("D")
 
 RulesInput = int | Iterable[int]
 
@@ -62,7 +61,10 @@ class Rule(IntFlag):
 
 
 def validate(value: object, target: Any, *, strict: bool = True) -> bool:
-    """Return True if value matches target.
+    """Return True if value matches the target type.
+
+    target may be a Python type, typing annotation, or dataclass
+    (e.g., int, list[str], int | None, User).
 
     When strict is True, types must match exactly with no coercion.
     When strict is False, checks castability under Rule.BASIC.
@@ -72,10 +74,19 @@ def validate(value: object, target: Any, *, strict: bool = True) -> bool:
 
 @overload
 def datacast(value: object, target: type[T], rules: RulesInput = ...) -> T:
-    """Cast value to target using the given coercion rules, raising ValidationError on mismatch."""
+    """Cast value to the target type using the given coercion rules.
+
+    target may be a Python type, typing annotation, or dataclass
+    (e.g., int, list[str], int | None, User).
+    Raises ValidationError on mismatch unless default is provided.
+    """
     ...
 @overload
-def datacast(value: object, target: type[T], rules: RulesInput = ..., *, default: D) -> T | D: ...
+def datacast(value: object, target: type[T], rules: RulesInput = ..., *, default: None) -> T | None: ...
+@overload
+def datacast(value: object, target: type[T], rules: RulesInput = ..., *, default: T) -> T: ...
+@overload
+def datacast(value: object, target: type[T], rules: RulesInput = ..., *, default: T | None) -> T | None: ...
 @overload
 def datacast(value: object, target: Any, rules: RulesInput = ...) -> Any: ...
 @overload
@@ -96,11 +107,28 @@ class Caster:
     @property
     def rule_names(self) -> tuple[str, ...]: ...
     def __init__(self, rules: RulesInput = ...) -> None: ...
-    def validate(self, value: object, target: Any) -> bool: ...
+    def validate(self, value: object, target: Any) -> bool:
+        """Return True if value matches the target type under this Caster's rules.
+
+        target may be a Python type, typing annotation, or dataclass
+        (e.g., int, list[str], int | None, User).
+        """
+        ...
     @overload
-    def cast(self, value: object, target: type[T]) -> T: ...
+    def cast(self, value: object, target: type[T]) -> T:
+        """Cast value to the target type under this Caster's rules.
+
+        target may be a Python type, typing annotation, or dataclass
+        (e.g., int, list[str], int | None, User).
+        Raises ValidationError on mismatch unless default is provided.
+        """
+        ...
     @overload
-    def cast(self, value: object, target: type[T], *, default: D) -> T | D: ...
+    def cast(self, value: object, target: type[T], *, default: None) -> T | None: ...
+    @overload
+    def cast(self, value: object, target: type[T], *, default: T) -> T: ...
+    @overload
+    def cast(self, value: object, target: type[T], *, default: T | None) -> T | None: ...
     @overload
     def cast(self, value: object, target: Any) -> Any: ...
     @overload

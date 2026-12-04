@@ -93,6 +93,9 @@ def test_datacast_default():
     assert dcast.datacast("42", int, Rule.BASIC, default=0) == 42
     assert dcast.datacast(None, str, default="fallback") == "fallback"
     assert dcast.datacast({"y": 2}, Point, default=None) is None
+    assert dcast.datacast({"y": 2}, Point, default=Point(0, 0)) == Point(0, 0)
+    assert dcast.datacast("bad", list[int], default=[1, 2]) == [1, 2]
+    assert dcast.datacast(object(), int | str, default="ok") == "ok"
 
     # default must be keyword-only
     with pytest.raises(TypeError):
@@ -101,6 +104,20 @@ def test_datacast_default():
     # Invalid target still raises TypeError even when default is provided
     with pytest.raises(TypeError):
         dcast.datacast(1, range, default=None)
+
+    # default is eagerly and strictly validated (must be None or exact target type)
+    with pytest.raises(TypeError):
+        dcast.datacast(42, int, default="0")  # type: ignore[call-overload]
+    with pytest.raises(TypeError):
+        dcast.datacast("abc", int, default="0")  # type: ignore[call-overload]
+    with pytest.raises(TypeError):
+        dcast.datacast(42, int, default=True)
+    with pytest.raises(TypeError):
+        dcast.datacast([1], list[int], default=(1,))
+    with pytest.raises(TypeError):
+        dcast.datacast([1], list[int], default=["1"])
+    with pytest.raises(TypeError):
+        dcast.datacast(Point(1, 2), Point, default={"x": 0, "y": 0})  # type: ignore[call-overload]
 
 
 def test_containers_and_unions():
@@ -263,6 +280,10 @@ def test_caster():
     assert strict_caster.cast("42", int, default=None) is None
     with pytest.raises(TypeError):
         basic.cast(1, range, default=None)
+    with pytest.raises(TypeError):
+        basic.cast(42, int, default="0")  # type: ignore[call-overload]
+    with pytest.raises(TypeError):
+        basic.cast("nope", int, default=True)
 
     # Caster.cast does not accept a rules override
     with pytest.raises(TypeError):

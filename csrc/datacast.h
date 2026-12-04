@@ -19,6 +19,10 @@ PyObject *dcast_call_dataclass(PyObject *cls, PyObject *kwargs);
 /* Returns a new reference on success, or NULL with ValidationError/exception set. */
 PyObject *dcast_datacast_spec(PyObject *value, const DcastSpec *spec, DcastRules rules);
 
+/* Cast value to spec under rules, eagerly validating optional default_val. */
+PyObject *dcast_cast_with_default(PyObject *value, const DcastSpec *spec,
+                                  DcastRules rules, PyObject *default_val);
+
 PyObject *dcast_py_datacast(PyObject *self, PyObject *args, PyObject *kwargs);
 
 #endif /* DCAST_DATACAST_H */
