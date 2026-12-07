@@ -103,11 +103,11 @@ def test_cast_default():
     with pytest.raises(TypeError):
         dcast.cast("abc", int, Rule.BASIC, 0)  # type: ignore[misc]
 
-    # Invalid target still raises TypeError even when default is provided
+    # Invalid typ still raises TypeError even when default is provided
     with pytest.raises(TypeError):
         dcast.cast(1, range, default=None)
 
-    # default is eagerly and strictly validated (must be None or exact target type)
+    # default is eagerly and strictly validated (must be None or exact typ)
     with pytest.raises(TypeError):
         dcast.cast(42, int, default="0")  # type: ignore[call-overload]
     with pytest.raises(TypeError):
@@ -120,6 +120,27 @@ def test_cast_default():
         dcast.cast([1], list[int], default=["1"])
     with pytest.raises(TypeError):
         dcast.cast(Point(1, 2), Point, default={"x": 0, "y": 0})  # type: ignore[call-overload]
+
+
+def test_obj_typ_keyword_arguments():
+    assert dcast.validate(obj=42, typ=int) is True
+    assert dcast.validate(obj="42", typ=int, strict=False) is True
+    assert dcast.cast(obj="42", typ=int) == 42
+    assert dcast.cast(obj="bad", typ=int, default=0) == 0
+
+    caster = dcast.Caster(Rule.BASIC)
+    assert caster.validate(obj="42", typ=int) is True
+    assert caster.cast(obj="42", typ=int) == 42
+    assert caster.cast(obj="bad", typ=int, default=0) == 0
+
+    with pytest.raises(TypeError):
+        dcast.validate(value=42, target=int)  # type: ignore[call-arg]
+    with pytest.raises(TypeError):
+        dcast.cast(value="42", target=int)  # type: ignore[call-arg]
+    with pytest.raises(TypeError):
+        caster.validate(value="42", target=int)  # type: ignore[call-arg]
+    with pytest.raises(TypeError):
+        caster.cast(value="42", target=int)  # type: ignore[call-arg]
 
 
 def test_containers_and_unions():

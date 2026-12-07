@@ -9,13 +9,13 @@
 
 static PyMethodDef dcast_methods[] = {
     {"validate", (PyCFunction)dcast_py_validate, METH_VARARGS | METH_KEYWORDS,
-     "validate(value, target, *, strict=True)\n--\n\n"
-     "Return True if value matches target.\n\n"
+     "validate(obj, typ, *, strict=True)\n--\n\n"
+     "Return True if obj matches typ.\n\n"
      "When strict is True, types must match exactly with no coercion.\n"
      "When strict is False, checks castability under Rule.BASIC."},
     {"cast", (PyCFunction)dcast_py_cast, METH_VARARGS | METH_KEYWORDS,
-     "cast(value, target, rules=Rule.BASIC, *, default=...)\n--\n\n"
-     "Cast value to target using the given coercion rules.\n\n"
+     "cast(obj, typ, rules=Rule.BASIC, *, default=...)\n--\n\n"
+     "Cast obj to typ using the given coercion rules.\n\n"
      "Raises ValidationError on mismatch unless default is provided."},
     {"set_compiler", dcast_py_set_compiler, METH_O,
      "Register the Python spec compiler callable."},

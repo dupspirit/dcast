@@ -46,30 +46,30 @@ _PRIMITIVES: dict[Any, Any] = {
     complex: _SPEC_COMPLEX,
 }
 
-# Active composite targets being compiled, used to break self-referential cycles.
+# Active composite types being compiled, used to break self-referential cycles.
 _compiling: dict[type, _core.Spec] = {}
 
 _REQUIRED = getattr(typing, "Required", None)
 _NOT_REQUIRED = getattr(typing, "NotRequired", None)
 
 
-def _is_namedtuple_type(target: Any) -> bool:
-    if not (isinstance(target, type) and issubclass(target, tuple)):
+def _is_namedtuple_type(typ: Any) -> bool:
+    if not (isinstance(typ, type) and issubclass(typ, tuple)):
         return False
-    fields = getattr(target, "_fields", None)
+    fields = getattr(typ, "_fields", None)
     return isinstance(fields, tuple) and all(isinstance(f, str) for f in fields)
 
 
-def _compile_dataclass(target: type) -> _core.Spec:
-    if target in _compiling:
-        return _compiling[target]
+def _compile_dataclass(typ: type) -> _core.Spec:
+    if typ in _compiling:
+        return _compiling[typ]
 
-    spec = _core.spec_dataclass_new(target)
-    _compiling[target] = spec
+    spec = _core.spec_dataclass_new(typ)
+    _compiling[typ] = spec
     try:
-        hints = get_type_hints(target)
+        hints = get_type_hints(typ)
         field_entries = []
-        for field in dataclasses.fields(target):
+        for field in dataclasses.fields(typ):
             if not field.init:
                 continue
             field_type = hints.get(field.name, Any)
@@ -81,21 +81,21 @@ def _compile_dataclass(target: type) -> _core.Spec:
             field_entries.append((field.name, field_spec, has_default, field.kw_only))
         _core.spec_dataclass_set_fields(spec, tuple(field_entries))
     finally:
-        _compiling.pop(target, None)
+        _compiling.pop(typ, None)
     return spec
 
 
-def _compile_typeddict(target: type) -> _core.Spec:
-    if target in _compiling:
-        return _compiling[target]
+def _compile_typeddict(typ: type) -> _core.Spec:
+    if typ in _compiling:
+        return _compiling[typ]
 
-    spec = _core.spec_typeddict_new(target)
-    _compiling[target] = spec
+    spec = _core.spec_typeddict_new(typ)
+    _compiling[typ] = spec
     try:
         # include_extras=True preserves Required/NotRequired even under PEP 563.
-        hints = get_type_hints(target, include_extras=True)
-        required_keys = getattr(target, "__required_keys__", frozenset())
-        optional_keys = getattr(target, "__optional_keys__", frozenset())
+        hints = get_type_hints(typ, include_extras=True)
+        required_keys = getattr(typ, "__required_keys__", frozenset())
+        optional_keys = getattr(typ, "__optional_keys__", frozenset())
         all_keys = list(hints.keys())
         for key in required_keys | optional_keys:
             if key not in hints:
@@ -124,92 +124,92 @@ def _compile_typeddict(target: type) -> _core.Spec:
             field_entries.append((key, field_spec, is_required))
         _core.spec_typeddict_set_fields(spec, tuple(field_entries))
     finally:
-        _compiling.pop(target, None)
+        _compiling.pop(typ, None)
     return spec
 
 
-def _compile_namedtuple(target: type) -> _core.Spec:
-    if target in _compiling:
-        return _compiling[target]
+def _compile_namedtuple(typ: type) -> _core.Spec:
+    if typ in _compiling:
+        return _compiling[typ]
 
-    spec = _core.spec_namedtuple_new(target)
-    _compiling[target] = spec
+    spec = _core.spec_namedtuple_new(typ)
+    _compiling[typ] = spec
     try:
-        hints = get_type_hints(target)
-        defaults = getattr(target, "_field_defaults", {})
+        hints = get_type_hints(typ)
+        defaults = getattr(typ, "_field_defaults", {})
         field_entries = []
-        for name in target._fields:
+        for name in typ._fields:
             field_type = hints.get(name, Any)
             field_spec = compile_spec(field_type)
             field_entries.append((name, field_spec, name in defaults))
         _core.spec_namedtuple_set_fields(spec, tuple(field_entries))
     finally:
-        _compiling.pop(target, None)
+        _compiling.pop(typ, None)
     return spec
 
 
-def _compile_stdlib(target: type) -> _core.Spec | None:
+def _compile_stdlib(typ: type) -> _core.Spec | None:
     mod = sys.modules.get("decimal")
-    if mod is not None and issubclass(target, mod.Decimal):
-        return _core.spec_stdlib(_core.SPEC_DECIMAL, target)
+    if mod is not None and issubclass(typ, mod.Decimal):
+        return _core.spec_stdlib(_core.SPEC_DECIMAL, typ)
 
     mod = sys.modules.get("uuid")
-    if mod is not None and issubclass(target, mod.UUID):
-        return _core.spec_stdlib(_core.SPEC_UUID, target)
+    if mod is not None and issubclass(typ, mod.UUID):
+        return _core.spec_stdlib(_core.SPEC_UUID, typ)
 
     mod = sys.modules.get("pathlib")
-    if mod is not None and issubclass(target, mod.PurePath):
-        return _core.spec_stdlib(_core.SPEC_PATH, target)
+    if mod is not None and issubclass(typ, mod.PurePath):
+        return _core.spec_stdlib(_core.SPEC_PATH, typ)
 
     mod = sys.modules.get("datetime")
     if mod is not None:
-        if issubclass(target, mod.datetime):
-            return _core.spec_stdlib(_core.SPEC_DATETIME, target, mod.date, mod.timezone.utc)
-        if issubclass(target, mod.date):
-            return _core.spec_stdlib(_core.SPEC_DATE, target, mod.datetime)
-        if issubclass(target, mod.time):
-            return _core.spec_stdlib(_core.SPEC_TIME, target, mod.datetime)
-        if issubclass(target, mod.timedelta):
-            return _core.spec_stdlib(_core.SPEC_TIMEDELTA, target)
+        if issubclass(typ, mod.datetime):
+            return _core.spec_stdlib(_core.SPEC_DATETIME, typ, mod.date, mod.timezone.utc)
+        if issubclass(typ, mod.date):
+            return _core.spec_stdlib(_core.SPEC_DATE, typ, mod.datetime)
+        if issubclass(typ, mod.time):
+            return _core.spec_stdlib(_core.SPEC_TIME, typ, mod.datetime)
+        if issubclass(typ, mod.timedelta):
+            return _core.spec_stdlib(_core.SPEC_TIMEDELTA, typ)
 
     return None
 
 
-def compile_spec(target: Any) -> _core.Spec:
+def compile_spec(typ: Any) -> _core.Spec:
     """Resolve a Python type annotation into a compiled C Spec."""
-    if isinstance(target, _core.Spec):
-        return target
+    if isinstance(typ, _core.Spec):
+        return typ
 
-    if isinstance(target, NewType):
-        return compile_spec(target.__supertype__)
+    if isinstance(typ, NewType):
+        return compile_spec(typ.__supertype__)
 
     try:
-        if target in _PRIMITIVES:
-            return _PRIMITIVES[target]
+        if typ in _PRIMITIVES:
+            return _PRIMITIVES[typ]
     except TypeError:
         pass
 
-    if target is list:
+    if typ is list:
         return _core.spec_list(_SPEC_ANY)
 
-    if target is tuple:
+    if typ is tuple:
         return _core.spec_tuple_var(_SPEC_ANY)
 
-    if target is set:
+    if typ is set:
         return _core.spec_set(_SPEC_ANY)
 
-    if target is frozenset:
+    if typ is frozenset:
         return _core.spec_frozenset(_SPEC_ANY)
 
-    if target is dict:
+    if typ is dict:
         return _core.spec_dict(_SPEC_ANY, _SPEC_ANY)
 
-    if dataclasses.is_dataclass(target) and isinstance(target, type):
-        return _compile_dataclass(target)
+    if dataclasses.is_dataclass(typ) and isinstance(typ, type):
+        return _compile_dataclass(typ)
 
-    if isinstance(target, type) and issubclass(target, enum.Enum):
+    if isinstance(typ, type) and issubclass(typ, enum.Enum):
         value_spec = None
-        for base in target.__mro__[1:]:
+        for base in typ.__mro__[1:]:
             if base is object or issubclass(base, enum.Enum):
                 continue
             try:
@@ -217,30 +217,30 @@ def compile_spec(target: Any) -> _core.Spec:
             except TypeError:
                 pass
             break
-        return _core.spec_enum(target, value_spec)
+        return _core.spec_enum(typ, value_spec)
 
-    if is_typeddict(target):
-        return _compile_typeddict(target)
+    if is_typeddict(typ):
+        return _compile_typeddict(typ)
 
-    if _is_namedtuple_type(target):
-        return _compile_namedtuple(target)
+    if _is_namedtuple_type(typ):
+        return _compile_namedtuple(typ)
 
-    if isinstance(target, type):
-        stdlib_spec = _compile_stdlib(target)
+    if isinstance(typ, type):
+        stdlib_spec = _compile_stdlib(typ)
         if stdlib_spec is not None:
             return stdlib_spec
 
-    origin = get_origin(target)
-    args = get_args(target)
+    origin = get_origin(typ)
+    args = get_args(typ)
 
     if origin is Annotated:
         if not args:
-            raise TypeError(f"Unsupported target type: {target!r}")
+            raise TypeError(f"Unsupported type: {typ!r}")
         return compile_spec(args[0])
 
     if origin is Literal:
         if not args:
-            raise TypeError(f"Unsupported target type: {target!r}")
+            raise TypeError(f"Unsupported type: {typ!r}")
         return _core.spec_literal(args)
 
     if origin is list:
@@ -248,7 +248,7 @@ def compile_spec(target: Any) -> _core.Spec:
         return _core.spec_list(item_spec)
 
     if origin is tuple:
-        if target is Tuple:
+        if typ is Tuple:
             return _core.spec_tuple_var(_SPEC_ANY)
         # Python 3.10 returns ((),) for tuple[()]; 3.11+ returns ().
         if not args or args == ((),):
@@ -273,4 +273,4 @@ def compile_spec(target: Any) -> _core.Spec:
     if origin is Union or origin is types.UnionType:
         return _core.spec_union(tuple(compile_spec(arg) for arg in args))
 
-    raise TypeError(f"Unsupported target type: {target!r}")
+    raise TypeError(f"Unsupported type: {typ!r}")

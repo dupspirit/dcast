@@ -13,21 +13,21 @@ import pytest
 from dcast import Caster, Rule, ValidationError, cast, validate
 
 
-def _assert_aligned(value, target, rules, expected_ok):
+def _assert_aligned(obj, typ, rules, expected_ok):
     caster = Caster(rules)
-    assert caster.validate(value, target) is expected_ok
+    assert caster.validate(obj, typ) is expected_ok
     if rules == Rule.NONE:
-        assert validate(value, target, strict=True) is expected_ok
+        assert validate(obj, typ, strict=True) is expected_ok
     if rules == Rule.BASIC:
-        assert validate(value, target, strict=False) is expected_ok
+        assert validate(obj, typ, strict=False) is expected_ok
     if expected_ok:
-        cast(value, target, rules)
-        caster.cast(value, target)
+        cast(obj, typ, rules)
+        caster.cast(obj, typ)
     else:
         with pytest.raises(ValidationError):
-            cast(value, target, rules)
+            cast(obj, typ, rules)
         with pytest.raises(ValidationError):
-            caster.cast(value, target)
+            caster.cast(obj, typ)
 
 
 def test_decimal():

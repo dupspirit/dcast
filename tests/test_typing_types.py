@@ -79,21 +79,21 @@ class UserDC:
 LegacyPair = namedtuple("LegacyPair", ["a", "b"], defaults=[10])
 
 
-def _assert_aligned(value, target, rules, expected_ok):
+def _assert_aligned(obj, typ, rules, expected_ok):
     caster = Caster(rules)
-    assert caster.validate(value, target) is expected_ok
+    assert caster.validate(obj, typ) is expected_ok
     if rules == Rule.NONE:
-        assert validate(value, target, strict=True) is expected_ok
+        assert validate(obj, typ, strict=True) is expected_ok
     if rules == Rule.BASIC:
-        assert validate(value, target, strict=False) is expected_ok
+        assert validate(obj, typ, strict=False) is expected_ok
     if expected_ok:
-        cast(value, target, rules)
-        caster.cast(value, target)
+        cast(obj, typ, rules)
+        caster.cast(obj, typ)
     else:
         with pytest.raises(ValidationError):
-            cast(value, target, rules)
+            cast(obj, typ, rules)
         with pytest.raises(ValidationError):
-            caster.cast(value, target)
+            caster.cast(obj, typ)
 
 
 def test_annotated_and_newtype():
@@ -293,19 +293,19 @@ def test_namedtuple():
 
 def test_ignore_extra_keys_rule_and_precedence():
     # Extra keys rejected in NONE, BASIC, and EXTENDED for TypedDict, dataclass, and NamedTuple
-    for target, payload in (
+    for typ, payload in (
         (UserTD, {"name": "Alice", "age": 30, "extra": 1}),
         (UserDC, {"name": "Alice", "age": 30, "extra": 1}),
         (Coord, {"x": 1, "y": 2, "extra": 3}),
     ):
-        _assert_aligned(payload, target, Rule.BASIC, False)
-        _assert_aligned(MappingProxyType(payload), target, Rule.BASIC, False)
-        _assert_aligned(payload, target, Rule.EXTENDED, False)
-        _assert_aligned(MappingProxyType(payload), target, Rule.EXTENDED, False)
-        _assert_aligned(payload, target, Rule.BASIC | Rule.IGNORE_EXTRA_KEYS, True)
-        _assert_aligned(payload, target, Rule.EXTENDED | Rule.IGNORE_EXTRA_KEYS, True)
-        _assert_aligned(MappingProxyType(payload), target, Rule.EXTENDED | Rule.IGNORE_EXTRA_KEYS, True)
-        _assert_aligned(payload, target, Rule.ALL, True)
+        _assert_aligned(payload, typ, Rule.BASIC, False)
+        _assert_aligned(MappingProxyType(payload), typ, Rule.BASIC, False)
+        _assert_aligned(payload, typ, Rule.EXTENDED, False)
+        _assert_aligned(MappingProxyType(payload), typ, Rule.EXTENDED, False)
+        _assert_aligned(payload, typ, Rule.BASIC | Rule.IGNORE_EXTRA_KEYS, True)
+        _assert_aligned(payload, typ, Rule.EXTENDED | Rule.IGNORE_EXTRA_KEYS, True)
+        _assert_aligned(MappingProxyType(payload), typ, Rule.EXTENDED | Rule.IGNORE_EXTRA_KEYS, True)
+        _assert_aligned(payload, typ, Rule.ALL, True)
 
     assert cast(
         {"name": "Alice", "age": "30", "extra": 1}, UserDC, Rule.EXTENDED | Rule.IGNORE_EXTRA_KEYS
@@ -329,12 +329,12 @@ def test_ignore_extra_keys_rule_and_precedence():
     )
 
     # First precedence: extra key error fires before field value errors or missing required keys
-    for target, bad_payload in (
+    for typ, bad_payload in (
         (UserTD, {"age": "not-an-int", "extra": 1}),
         (UserDC, {"age": "not-an-int", "extra": 1}),
         (Coord, {"y": "not-an-int", "extra": 1}),
     ):
         with pytest.raises(ValidationError, match=r"Unexpected key 'extra'"):
-            cast(bad_payload, target, Rule.BASIC)
+            cast(bad_payload, typ, Rule.BASIC)
         with pytest.raises(ValidationError, match=r"Unexpected key 'extra'"):
-            cast(MappingProxyType(bad_payload), target, Rule.BASIC)
+            cast(MappingProxyType(bad_payload), typ, Rule.BASIC)

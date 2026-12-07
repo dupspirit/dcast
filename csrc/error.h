@@ -27,7 +27,7 @@ typedef struct {
     const char *expected;
     PyObject *expected_obj;
     PyObject *message;
-    PyObject *value;
+    PyObject *obj;
 
     DcastPathStep inline_steps[DCAST_ERROR_INLINE_CAP];
     DcastPathStep *steps;
@@ -42,7 +42,7 @@ dcast_err_init(DcastError *err)
     err->expected = NULL;
     err->expected_obj = NULL;
     err->message = NULL;
-    err->value = NULL;
+    err->obj = NULL;
     err->steps = err->inline_steps;
     err->depth = 0;
     err->capacity = DCAST_ERROR_INLINE_CAP;
@@ -51,8 +51,8 @@ dcast_err_init(DcastError *err)
 void dcast_err_clear(DcastError *err);
 
 /* Leaf error recorders (no-op when err == NULL). */
-void dcast_err_set_type(DcastError *err, const char *expected, PyObject *value);
-void dcast_err_set_spec(DcastError *err, const DcastSpec *spec, PyObject *value);
+void dcast_err_set_type(DcastError *err, const char *expected, PyObject *obj);
+void dcast_err_set_spec(DcastError *err, const DcastSpec *spec, PyObject *obj);
 void dcast_err_set_msg(DcastError *err, const char *fmt, ...);
 
 /* Unwind path step pushers (no-op when err == NULL or !err->failed). */

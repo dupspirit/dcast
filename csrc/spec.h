@@ -114,7 +114,7 @@ extern PyObject *DcastValidationError;
 extern PyObject *DcastMappingABC;
 
 int dcast_spec_init(PyObject *module);
-DcastSpec *dcast_resolve_spec(PyObject *target);
+DcastSpec *dcast_resolve_spec(PyObject *typ);
 
 /* Python-callable factory and setup functions exposed on dcast._core. */
 PyObject *dcast_py_set_compiler(PyObject *self, PyObject *arg);

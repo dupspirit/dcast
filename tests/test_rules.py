@@ -211,7 +211,7 @@ def test_caster_immutability_and_alignment():
     with pytest.raises(AttributeError):
         c.extra = 123  # type: ignore[attr-defined]
 
-    # Alignment invariant: validate(v, T) == (cast(v, T) succeeds)
+    # Alignment invariant: validate(obj, typ) == (cast(obj, typ) succeeds)
     samples = [
         ("42", int),
         (3.5, int),
@@ -226,16 +226,16 @@ def test_caster_immutability_and_alignment():
     ]
     for preset in (Rule.NONE, Rule.BASIC, Rule.EXTENDED, Rule.UNSAFE, Rule.ALL):
         caster = Caster(preset)
-        for val, target in samples:
-            ok = caster.validate(val, target)
+        for obj, typ in samples:
+            ok = caster.validate(obj, typ)
             try:
-                caster.cast(val, target)
+                caster.cast(obj, typ)
                 succeeded = True
             except ValidationError:
                 succeeded = False
-            assert ok is succeeded, f"Mismatch for {preset!r}, {val!r} -> {target!r}"
+            assert ok is succeeded, f"Mismatch for {preset!r}, {obj!r} -> {typ!r}"
 
     # Top-level validate(strict=True/False) aligns with Rule.NONE / Rule.BASIC
-    for val, target in samples:
-        assert validate(val, target, strict=True) is Caster(Rule.NONE).validate(val, target)
-        assert validate(val, target, strict=False) is Caster(Rule.BASIC).validate(val, target)
+    for obj, typ in samples:
+        assert validate(obj, typ, strict=True) is Caster(Rule.NONE).validate(obj, typ)
+        assert validate(obj, typ, strict=False) is Caster(Rule.BASIC).validate(obj, typ)

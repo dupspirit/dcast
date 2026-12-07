@@ -417,7 +417,7 @@ dcast_py_spec_dataclass_new(PyObject *self, PyObject *arg)
 {
     (void)self;
     if (!PyType_Check(arg)) {
-        PyErr_SetString(PyExc_TypeError, "dataclass target must be a type");
+        PyErr_SetString(PyExc_TypeError, "dataclass typ must be a type");
         return NULL;
     }
     DcastSpec *spec = spec_alloc(SPEC_DATACLASS);
@@ -547,7 +547,7 @@ dcast_py_spec_enum(PyObject *self, PyObject *args)
         return NULL;
     }
     if (!PyType_Check(cls)) {
-        PyErr_SetString(PyExc_TypeError, "enum target must be a type");
+        PyErr_SetString(PyExc_TypeError, "enum typ must be a type");
         return NULL;
     }
     if (value_spec == Py_None) {
@@ -573,7 +573,7 @@ dcast_py_spec_typeddict_new(PyObject *self, PyObject *arg)
 {
     (void)self;
     if (!PyType_Check(arg)) {
-        PyErr_SetString(PyExc_TypeError, "TypedDict target must be a type");
+        PyErr_SetString(PyExc_TypeError, "TypedDict typ must be a type");
         return NULL;
     }
     DcastSpec *spec = spec_alloc(SPEC_TYPEDDICT);
@@ -659,7 +659,7 @@ dcast_py_spec_namedtuple_new(PyObject *self, PyObject *arg)
 {
     (void)self;
     if (!PyType_Check(arg)) {
-        PyErr_SetString(PyExc_TypeError, "NamedTuple target must be a type");
+        PyErr_SetString(PyExc_TypeError, "NamedTuple typ must be a type");
         return NULL;
     }
     DcastSpec *spec = spec_alloc(SPEC_NAMEDTUPLE);
@@ -757,7 +757,7 @@ dcast_py_spec_stdlib(PyObject *self, PyObject *args)
         return NULL;
     }
     if (!PyType_Check(cls)) {
-        PyErr_SetString(PyExc_TypeError, "stdlib target must be a type");
+        PyErr_SetString(PyExc_TypeError, "stdlib typ must be a type");
         return NULL;
     }
     if (kind == SPEC_DATETIME && (aux1 == NULL || aux2 == NULL)) {
@@ -787,15 +787,15 @@ dcast_py_spec_stdlib(PyObject *self, PyObject *args)
 }
 
 DcastSpec *
-dcast_resolve_spec(PyObject *target)
+dcast_resolve_spec(PyObject *typ)
 {
-    if (is_spec_object(target)) {
-        Py_INCREF(target);
-        return (DcastSpec *)target;
+    if (is_spec_object(typ)) {
+        Py_INCREF(typ);
+        return (DcastSpec *)typ;
     }
 
     int hashable = 1;
-    PyObject *cached = PyDict_GetItemWithError(g_spec_cache, target);
+    PyObject *cached = PyDict_GetItemWithError(g_spec_cache, typ);
     if (cached != NULL) {
         Py_INCREF(cached);
         return (DcastSpec *)cached;
@@ -814,7 +814,7 @@ dcast_resolve_spec(PyObject *target)
         return NULL;
     }
 
-    PyObject *compiled = PyObject_CallFunctionObjArgs(g_spec_compiler, target, NULL);
+    PyObject *compiled = PyObject_CallFunctionObjArgs(g_spec_compiler, typ, NULL);
     if (compiled == NULL) {
         return NULL;
     }
@@ -825,7 +825,7 @@ dcast_resolve_spec(PyObject *target)
     }
 
     if (hashable) {
-        if (PyDict_SetItem(g_spec_cache, target, compiled) < 0) {
+        if (PyDict_SetItem(g_spec_cache, typ, compiled) < 0) {
             Py_DECREF(compiled);
             return NULL;
         }

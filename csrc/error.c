@@ -3,7 +3,7 @@
 #include <stdarg.h>
 #include <string.h>
 
-#define DCAST_VALUE_REPR_MAX 80
+#define DCAST_OBJ_REPR_MAX 80
 #define DCAST_KEY_REPR_MAX 40
 #define DCAST_SPEC_FORMAT_MAX_DEPTH 4
 
@@ -15,7 +15,7 @@ dcast_err_clear(DcastError *err)
     }
     Py_CLEAR(err->expected_obj);
     Py_CLEAR(err->message);
-    Py_CLEAR(err->value);
+    Py_CLEAR(err->obj);
     for (Py_ssize_t i = 0; i < err->depth; i++) {
         Py_XDECREF(err->steps[i].obj);
     }
@@ -30,13 +30,13 @@ dcast_err_clear(DcastError *err)
 }
 
 static PyObject *
-format_value_repr(PyObject *value, Py_ssize_t max_len)
+format_obj_repr(PyObject *obj, Py_ssize_t max_len)
 {
-    PyObject *r = PyObject_Repr(value);
+    PyObject *r = PyObject_Repr(obj);
     if (r == NULL) {
         PyErr_Clear();
         PyObject *type_name = PyObject_GetAttrString(
-            (PyObject *)Py_TYPE(value), "__name__");
+            (PyObject *)Py_TYPE(obj), "__name__");
         if (type_name != NULL) {
             PyObject *fallback = PyUnicode_FromFormat("<unprintable %U>", type_name);
             Py_DECREF(type_name);
@@ -228,7 +228,7 @@ format_spec_name(const DcastSpec *spec, int depth)
                 return NULL;
             }
             for (Py_ssize_t i = 0; i < count; i++) {
-                PyObject *p = format_value_repr(
+                PyObject *p = format_obj_repr(
                     spec->data.literal.values[i], DCAST_KEY_REPR_MAX);
                 if (p == NULL) {
                     Py_DECREF(parts);
@@ -294,7 +294,7 @@ format_spec_name(const DcastSpec *spec, int depth)
 }
 
 void
-dcast_err_set_type(DcastError *err, const char *expected, PyObject *value)
+dcast_err_set_type(DcastError *err, const char *expected, PyObject *obj)
 {
     if (err == NULL) {
         return;
@@ -303,13 +303,13 @@ dcast_err_set_type(DcastError *err, const char *expected, PyObject *value)
     err->expected = expected;
     Py_CLEAR(err->expected_obj);
     Py_CLEAR(err->message);
-    Py_XINCREF(value);
-    Py_XDECREF(err->value);
-    err->value = value;
+    Py_XINCREF(obj);
+    Py_XDECREF(err->obj);
+    err->obj = obj;
 }
 
 void
-dcast_err_set_spec(DcastError *err, const DcastSpec *spec, PyObject *value)
+dcast_err_set_spec(DcastError *err, const DcastSpec *spec, PyObject *obj)
 {
     if (err == NULL) {
         return;
@@ -317,9 +317,9 @@ dcast_err_set_spec(DcastError *err, const DcastSpec *spec, PyObject *value)
     err->failed = 1;
     err->expected = NULL;
     Py_CLEAR(err->message);
-    Py_XINCREF(value);
-    Py_XDECREF(err->value);
-    err->value = value;
+    Py_XINCREF(obj);
+    Py_XDECREF(err->obj);
+    err->obj = obj;
 
     PyObject *name = format_spec_name(spec, 0);
     if (name == NULL) {
@@ -341,7 +341,7 @@ dcast_err_set_msg(DcastError *err, const char *fmt, ...)
     err->failed = 1;
     err->expected = NULL;
     Py_CLEAR(err->expected_obj);
-    Py_CLEAR(err->value);
+    Py_CLEAR(err->obj);
 
     va_list args;
     va_start(args, fmt);
@@ -436,7 +436,7 @@ format_path(const DcastError *err)
                 seg = PyUnicode_FromFormat("[%zd]", step->index);
                 break;
             case DCAST_PATH_KEY: {
-                PyObject *k = format_value_repr(step->obj, DCAST_KEY_REPR_MAX);
+                PyObject *k = format_obj_repr(step->obj, DCAST_KEY_REPR_MAX);
                 if (k != NULL) {
                     seg = PyUnicode_FromFormat("[%U]", k);
                     Py_DECREF(k);
@@ -444,7 +444,7 @@ format_path(const DcastError *err)
                 break;
             }
             case DCAST_PATH_DICT_KEY: {
-                PyObject *k = format_value_repr(step->obj, DCAST_KEY_REPR_MAX);
+                PyObject *k = format_obj_repr(step->obj, DCAST_KEY_REPR_MAX);
                 if (k != NULL) {
                     seg = PyUnicode_FromFormat("[key %U]", k);
                     Py_DECREF(k);
@@ -501,14 +501,14 @@ format_detail(const DcastError *err)
         return NULL;
     }
 
-    if (err->value == NULL) {
+    if (err->obj == NULL) {
         PyObject *res = PyUnicode_FromFormat("Expected %U", expected);
         Py_DECREF(expected);
         return res;
     }
 
     PyObject *type_name = PyObject_GetAttrString(
-        (PyObject *)Py_TYPE(err->value), "__name__");
+        (PyObject *)Py_TYPE(err->obj), "__name__");
     if (type_name == NULL) {
         PyErr_Clear();
         type_name = PyUnicode_FromString("object");
@@ -518,8 +518,8 @@ format_detail(const DcastError *err)
         }
     }
 
-    PyObject *val_repr = format_value_repr(err->value, DCAST_VALUE_REPR_MAX);
-    if (val_repr == NULL) {
+    PyObject *obj_repr = format_obj_repr(err->obj, DCAST_OBJ_REPR_MAX);
+    if (obj_repr == NULL) {
         PyErr_Clear();
         PyObject *res = PyUnicode_FromFormat("Expected %U, got %U", expected, type_name);
         Py_DECREF(expected);
@@ -528,10 +528,10 @@ format_detail(const DcastError *err)
     }
 
     PyObject *res = PyUnicode_FromFormat(
-        "Expected %U, got %U (%U)", expected, type_name, val_repr);
+        "Expected %U, got %U (%U)", expected, type_name, obj_repr);
     Py_DECREF(expected);
     Py_DECREF(type_name);
-    Py_DECREF(val_repr);
+    Py_DECREF(obj_repr);
     return res;
 }
 

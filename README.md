@@ -68,37 +68,37 @@ cast({"name": "Alice", "age": "not-an-int"}, User)
 
 ## API Reference
 
-### `validate(value, target, *, strict=True) -> bool`
+### `validate(obj, typ, *, strict=True) -> bool`
 
-Return `True` if `value` matches the `target` type.
+Return `True` if `obj` matches `typ`.
 
 **Parameters**
-- `value` (`object`): Input value to check.
-- `target` (`type | Any`): Target type, typing annotation, or `dataclass` (e.g., `int`, `list[str]`, `int | None`, `User`).
+- `obj` (`object`): Input object to check.
+- `typ` (`type | Any`): Type, typing annotation, or `dataclass` (e.g., `int`, `list[str]`, `int | None`, `User`).
 - `strict` (`bool`, default `True`, keyword-only): When `True`, requires exact types (`Rule.NONE`). When `False`, checks castability under `Rule.BASIC`.
 
 **Returns**
-- `bool`: `True` if `value` is valid for the `target` type, otherwise `False`.
+- `bool`: `True` if `obj` is valid for `typ`, otherwise `False`.
 
 **Raises**
-- `TypeError`: If `target` is not a supported type.
+- `TypeError`: If `typ` is not a supported type.
 
-### `cast(value, target, rules=Rule.BASIC, *, default=...) -> T`
+### `cast(obj, typ, rules=Rule.BASIC, *, default=...) -> T`
 
-Cast `value` to the `target` type using the specified coercion rules, constructing containers and `dataclass` instances as needed.
+Cast `obj` to `typ` using the specified coercion rules, constructing containers and `dataclass` instances as needed.
 
 **Parameters**
-- `value` (`object`): Input value to cast.
-- `target` (`type[T] | Any`): Target type, typing annotation, or `dataclass` (e.g., `int`, `list[str]`, `int | None`, `User`).
+- `obj` (`object`): Input object to cast.
+- `typ` (`type[T] | Any`): Type, typing annotation, or `dataclass` (e.g., `int`, `list[str]`, `int | None`, `User`).
 - `rules` (`Rule | Iterable[Rule]`, default `Rule.BASIC`): Bitflag mask or iterable of `Rule` flags controlling allowed coercions. Pass `Rule.NONE` (or `()`) for exact-type matching.
-- `default` (`T | None`, optional, keyword-only): Value to return instead of raising `ValidationError` when casting fails. Must be `None` or strictly match `target` (`Rule.NONE`); validated eagerly on every call.
+- `default` (`T | None`, optional, keyword-only): Fallback object to return instead of raising `ValidationError` when casting fails. Must be `None` or strictly match `typ` (`Rule.NONE`); validated eagerly on every call.
 
 **Returns**
-- `T` (or `T | None` when `default=None`): The validated or coerced instance of `target`.
+- `T` (or `T | None` when `default=None`): The validated or coerced instance of `typ`.
 
 **Raises**
-- `dcast.ValidationError`: If `value` cannot be cast to `target` and `default` is not provided.
-- `TypeError`: If `target` is not a supported type, `rules` has an invalid type, or `default` is neither `None` nor an exact match for `target`.
+- `dcast.ValidationError`: If `obj` cannot be cast to `typ` and `default` is not provided.
+- `TypeError`: If `typ` is not a supported type, `rules` has an invalid type, or `default` is neither `None` nor an exact match for `typ`.
 - `ValueError`: If `rules` contains unknown or out-of-range bits.
 
 ### `Caster(rules=Rule.BASIC)`
@@ -111,20 +111,20 @@ Immutable C-level validator and caster with pre-configured coercion rules.
 **Properties & Methods**
 - `rules` (`Rule`, read-only): The `Rule` bitmask configured on this instance. Numeric bit values are internal and may change across versions—use `Rule.*` flags in code and `rule_names` for persistence.
 - `rule_names` (`tuple[str, ...]`, read-only): Names of all enabled rules on this instance.
-- `validate(value, target) -> bool`: Checks whether `value` matches the `target` type; returns `True` if and only if `self.cast(value, target)` succeeds.
-- `cast(value, target, *, default=...) -> T | None`: Casts `value` to the `target` type under `self.rules`. `default`, if provided, must be `None` or strictly match `target` (`Rule.NONE`, validated eagerly; returns `T` when `default: T` and `T | None` when `default=None`).
+- `validate(obj, typ) -> bool`: Checks whether `obj` matches `typ`; returns `True` if and only if `self.cast(obj, typ)` succeeds.
+- `cast(obj, typ, *, default=...) -> T | None`: Casts `obj` to `typ` under `self.rules`. `default`, if provided, must be `None` or strictly match `typ` (`Rule.NONE`, validated eagerly; returns `T` when `default: T` and `T | None` when `default=None`).
 
 ## Supported Types
 
 `dcast` supports the following native Python types and type annotations:
 
-- **Special**: `Any` / `object` (accepts any value unchanged), `None` / `NoneType` (accepts `None` only), `Annotated[T, ...]` (unwraps metadata), `NewType` (unwraps to supertype), `Literal[...]` (exact type and value match).
+- **Special**: `Any` / `object` (accepts any object unchanged), `None` / `NoneType` (accepts `None` only), `Annotated[T, ...]` (unwraps metadata), `NewType` (unwraps to supertype), `Literal[...]` (exact type and value match).
 - **Primitives**: `bool`, `int`, `float`, `complex`, `str`, `bytes`, `bytearray`.
 - **Stdlib Primitives**: `decimal.Decimal`, `uuid.UUID`, `pathlib.Path` / `PurePath`, `datetime.datetime`, `datetime.date`, `datetime.time`, `datetime.timedelta`.
 - **Collections**: `list` / `list[T]`, `tuple` / `tuple[T, ...]` / `tuple[T1, T2]` / `tuple[()]`, `set` / `set[T]`, `frozenset` / `frozenset[T]`, `dict` / `dict[K, V]`.
 - **Composite**: `Union` / `Optional` / `|` (runs an exact `Rule.NONE` pass across all branches first, then falls back to declared order with active rules), `Enum` (including `IntEnum`, `StrEnum`, `Flag`, `IntFlag`), `TypedDict` (including `total=False`, `Required` / `NotRequired`, and recursive definitions), `NamedTuple` (both `typing.NamedTuple` and `collections.namedtuple`, including defaults and recursive definitions), and `dataclass` (including defaults, `kw_only` fields, and recursive definitions).
 
-`validate` and `cast` are strictly aligned: `validate(v, T, strict=True)` matches `cast(v, T, Rule.NONE)`, `validate(v, T, strict=False)` matches `cast(v, T, Rule.BASIC)`, and `caster.validate(v, T)` always matches `caster.cast(v, T)`.
+`validate` and `cast` are strictly aligned: `validate(obj, typ, strict=True)` matches `cast(obj, typ, Rule.NONE)`, `validate(obj, typ, strict=False)` matches `cast(obj, typ, Rule.BASIC)`, and `caster.validate(obj, typ)` always matches `caster.cast(obj, typ)`.
 
 ## Coercion Rules
 
@@ -143,7 +143,7 @@ All flags below are members of `Rule` (e.g., `Rule.INT_TO_BOOL`). The **Preset**
 |---|---|---|
 | `INT_TO_BOOL` | `BASIC` | `int` (non-`bool`) `0`/`1` → `False`/`True` |
 | `STR_TO_BOOL` | `BASIC` | Trimmed ASCII case-insensitive `"true"`/`"1"` → `True`, `"false"`/`"0"` → `False` |
-| `ANY_TO_BOOL` | `UNSAFE` | Any object via `bool(value)` |
+| `ANY_TO_BOOL` | `UNSAFE` | Any object via `bool(obj)` |
 | `BOOL_TO_INT` | `EXTENDED` | `True` → `1`, `False` → `0` |
 | `FLOAT_TO_INT_EXACT` | `BASIC` | Finite whole `float` (`3.0` → `3`; rejects `3.5`, `nan`, `inf`) |
 | `FLOAT_TO_INT_TRUNC` | `UNSAFE` | Any finite `float` truncated toward zero (`3.7` → `3`; rejects `nan`, `inf`) |
@@ -161,7 +161,7 @@ All flags below are members of `Rule` (e.g., `Rule.INT_TO_BOOL`). The **Preset**
 | `BOOL_TO_STR` | `EXTENDED` | `bool` → `"True"` / `"False"` |
 | `BYTES_TO_STR` | `BASIC` | `bytes` / `bytearray` → strict UTF-8 decode |
 | `UUID_TO_STR` | `BASIC` | `UUID` → `str(x)` |
-| `ANY_TO_STR` | `UNSAFE` | Any object via `str(value)` |
+| `ANY_TO_STR` | `UNSAFE` | Any object via `str(obj)` |
 | `BYTEARRAY_TO_BYTES` | `BASIC` | `bytearray` → `bytes` |
 | `MEMORYVIEW_TO_BYTES` | `BASIC` | `memoryview` → `bytes` (rejects released views) |
 | `STR_TO_BYTES` | `BASIC` | `str` → UTF-8 encode |
@@ -186,7 +186,7 @@ All flags below are members of `Rule` (e.g., `Rule.INT_TO_BOOL`). The **Preset**
 | `MAP_TO_DATACLASS` | `BASIC` | `dict` or `Mapping` → dataclass (keyword fields) |
 | `SEQ_TO_DATACLASS` | `BASIC` | `list` or `tuple` → dataclass (positional non-`kw_only` fields) |
 | `ITER_TO_DATACLASS` | `EXTENDED` | Any iterable (excl. `str`, `bytes`, `bytearray`, `Mapping`) → dataclass (positional non-`kw_only` fields) |
-| `VALUE_TO_ENUM` | `BASIC` | Member value via `EnumCls(value)` (for typed enums like `IntEnum`/`StrEnum`, coerces `value` through the mixin type under active rules first) |
+| `VALUE_TO_ENUM` | `BASIC` | Member value via `EnumCls(obj)` (for typed enums like `IntEnum`/`StrEnum`, coerces `obj` through the mixin type under active rules first) |
 | `NAME_TO_ENUM` | `EXTENDED` | Member name string via `EnumCls[name]` |
 | `MAP_TO_NAMEDTUPLE` | `BASIC` | `dict` or `Mapping` → NamedTuple (keyword fields) |
 | `SEQ_TO_NAMEDTUPLE` | `BASIC` | `list` or `tuple` → NamedTuple (positional fields) |
@@ -250,7 +250,7 @@ Truncation is a strict superset of exact whole-number conversion, so enabling bo
 
 ### `Enum`
 
-Value lookup runs before name lookup. For typed enums with a value mixin (such as `IntEnum`, `StrEnum`, `IntFlag`), `value` is coerced through the mixin type under the active rules before `EnumCls(...)` lookup. If value coercion or lookup fails, `str` inputs fall through to `NAME_TO_ENUM`.
+Value lookup runs before name lookup. For typed enums with a value mixin (such as `IntEnum`, `StrEnum`, `IntFlag`), `obj` is coerced through the mixin type under the active rules before `EnumCls(...)` lookup. If value coercion or lookup fails, `str` inputs fall through to `NAME_TO_ENUM`.
 
 1. `VALUE_TO_ENUM`
 2. `NAME_TO_ENUM`

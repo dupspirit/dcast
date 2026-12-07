@@ -71,24 +71,24 @@ caster_get_rule_names(PyObject *obj, void *closure)
 }
 
 static PyObject *
-caster_validate(PyObject *obj, PyObject *args, PyObject *kwargs)
+caster_validate(PyObject *self_obj, PyObject *args, PyObject *kwargs)
 {
-    DcastCaster *self = (DcastCaster *)obj;
-    static char *kwlist[] = {"value", "target", NULL};
-    PyObject *value = NULL;
-    PyObject *target = NULL;
+    DcastCaster *self = (DcastCaster *)self_obj;
+    static char *kwlist[] = {"obj", "typ", NULL};
+    PyObject *obj = NULL;
+    PyObject *typ = NULL;
 
     if (!PyArg_ParseTupleAndKeywords(
-            args, kwargs, "OO:validate", kwlist, &value, &target)) {
+            args, kwargs, "OO:validate", kwlist, &obj, &typ)) {
         return NULL;
     }
 
-    DcastSpec *spec = dcast_resolve_spec(target);
+    DcastSpec *spec = dcast_resolve_spec(typ);
     if (spec == NULL) {
         return NULL;
     }
 
-    int ok = dcast_validate_spec(value, spec, self->rules);
+    int ok = dcast_validate_spec(obj, spec, self->rules);
     Py_DECREF(spec);
     if (ok < 0) {
         return NULL;
@@ -97,36 +97,36 @@ caster_validate(PyObject *obj, PyObject *args, PyObject *kwargs)
 }
 
 static PyObject *
-caster_cast(PyObject *obj, PyObject *args, PyObject *kwargs)
+caster_cast(PyObject *self_obj, PyObject *args, PyObject *kwargs)
 {
-    DcastCaster *self = (DcastCaster *)obj;
-    static char *kwlist[] = {"value", "target", "default", NULL};
-    PyObject *value = NULL;
-    PyObject *target = NULL;
+    DcastCaster *self = (DcastCaster *)self_obj;
+    static char *kwlist[] = {"obj", "typ", "default", NULL};
+    PyObject *obj = NULL;
+    PyObject *typ = NULL;
     PyObject *default_val = NULL;
 
     if (!PyArg_ParseTupleAndKeywords(
-            args, kwargs, "OO|$O:cast", kwlist, &value, &target, &default_val)) {
+            args, kwargs, "OO|$O:cast", kwlist, &obj, &typ, &default_val)) {
         return NULL;
     }
 
-    DcastSpec *spec = dcast_resolve_spec(target);
+    DcastSpec *spec = dcast_resolve_spec(typ);
     if (spec == NULL) {
         return NULL;
     }
 
-    PyObject *result = dcast_cast_with_default(value, spec, self->rules, default_val);
+    PyObject *result = dcast_cast_with_default(obj, spec, self->rules, default_val);
     Py_DECREF(spec);
     return result;
 }
 
 static PyMethodDef caster_methods[] = {
     {"validate", (PyCFunction)caster_validate, METH_VARARGS | METH_KEYWORDS,
-     "validate(value, target)\n--\n\n"
-     "Return True if value matches target under this Caster's rules."},
+     "validate(obj, typ)\n--\n\n"
+     "Return True if obj matches typ under this Caster's rules."},
     {"cast", (PyCFunction)caster_cast, METH_VARARGS | METH_KEYWORDS,
-     "cast(value, target, *, default=...)\n--\n\n"
-     "Cast value to target under this Caster's rules."},
+     "cast(obj, typ, *, default=...)\n--\n\n"
+     "Cast obj to typ under this Caster's rules."},
     {NULL, NULL, 0, NULL},
 };
 

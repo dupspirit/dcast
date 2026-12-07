@@ -89,10 +89,10 @@ class Rule(IntFlag):
     ALL: int
 
 
-def validate(value: object, target: Any, *, strict: bool = True) -> bool:
-    """Return True if value matches the target type.
+def validate(obj: object, typ: Any, *, strict: bool = True) -> bool:
+    """Return True if obj matches typ.
 
-    target may be a Python type, typing annotation, or dataclass
+    typ may be a Python type, typing annotation, or dataclass
     (e.g., int, list[str], int | None, User).
 
     When strict is True, types must match exactly with no coercion.
@@ -102,24 +102,24 @@ def validate(value: object, target: Any, *, strict: bool = True) -> bool:
 
 
 @overload
-def cast(value: object, target: type[T], rules: RulesInput = ...) -> T:
-    """Cast value to the target type using the given coercion rules.
+def cast(obj: object, typ: type[T], rules: RulesInput = ...) -> T:
+    """Cast obj to typ using the given coercion rules.
 
-    target may be a Python type, typing annotation, or dataclass
+    typ may be a Python type, typing annotation, or dataclass
     (e.g., int, list[str], int | None, User).
     Raises ValidationError on mismatch unless default is provided.
     """
     ...
 @overload
-def cast(value: object, target: type[T], rules: RulesInput = ..., *, default: None) -> T | None: ...
+def cast(obj: object, typ: type[T], rules: RulesInput = ..., *, default: None) -> T | None: ...
 @overload
-def cast(value: object, target: type[T], rules: RulesInput = ..., *, default: T) -> T: ...
+def cast(obj: object, typ: type[T], rules: RulesInput = ..., *, default: T) -> T: ...
 @overload
-def cast(value: object, target: type[T], rules: RulesInput = ..., *, default: T | None) -> T | None: ...
+def cast(obj: object, typ: type[T], rules: RulesInput = ..., *, default: T | None) -> T | None: ...
 @overload
-def cast(value: object, target: Any, rules: RulesInput = ...) -> Any: ...
+def cast(obj: object, typ: Any, rules: RulesInput = ...) -> Any: ...
 @overload
-def cast(value: object, target: Any, rules: RulesInput = ..., *, default: Any) -> Any: ...
+def cast(obj: object, typ: Any, rules: RulesInput = ..., *, default: Any) -> Any: ...
 
 
 class Caster:
@@ -136,29 +136,29 @@ class Caster:
     @property
     def rule_names(self) -> tuple[str, ...]: ...
     def __init__(self, rules: RulesInput = ...) -> None: ...
-    def validate(self, value: object, target: Any) -> bool:
-        """Return True if value matches the target type under this Caster's rules.
+    def validate(self, obj: object, typ: Any) -> bool:
+        """Return True if obj matches typ under this Caster's rules.
 
-        target may be a Python type, typing annotation, or dataclass
+        typ may be a Python type, typing annotation, or dataclass
         (e.g., int, list[str], int | None, User).
         """
         ...
     @overload
-    def cast(self, value: object, target: type[T]) -> T:
-        """Cast value to the target type under this Caster's rules.
+    def cast(self, obj: object, typ: type[T]) -> T:
+        """Cast obj to typ under this Caster's rules.
 
-        target may be a Python type, typing annotation, or dataclass
+        typ may be a Python type, typing annotation, or dataclass
         (e.g., int, list[str], int | None, User).
         Raises ValidationError on mismatch unless default is provided.
         """
         ...
     @overload
-    def cast(self, value: object, target: type[T], *, default: None) -> T | None: ...
+    def cast(self, obj: object, typ: type[T], *, default: None) -> T | None: ...
     @overload
-    def cast(self, value: object, target: type[T], *, default: T) -> T: ...
+    def cast(self, obj: object, typ: type[T], *, default: T) -> T: ...
     @overload
-    def cast(self, value: object, target: type[T], *, default: T | None) -> T | None: ...
+    def cast(self, obj: object, typ: type[T], *, default: T | None) -> T | None: ...
     @overload
-    def cast(self, value: object, target: Any) -> Any: ...
+    def cast(self, obj: object, typ: Any) -> Any: ...
     @overload
-    def cast(self, value: object, target: Any, *, default: Any) -> Any: ...
+    def cast(self, obj: object, typ: Any, *, default: Any) -> Any: ...
