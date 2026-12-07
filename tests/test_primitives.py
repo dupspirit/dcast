@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
+import math
+import sys
 from typing import Any
+from uuid import UUID
 
 import pytest
 
@@ -258,3 +262,195 @@ def test_individual_primitive_rules():
     assert cast("a", bytes, Rule.STR_TO_BYTES) == b"a"
     assert cast(b"a", bytearray, Rule.BYTES_TO_BYTEARRAY) == bytearray(b"a")
     assert cast("a", bytearray, Rule.STR_TO_BYTEARRAY) == bytearray(b"a")
+
+
+def test_bool_edge_cases_and_precedence(assert_aligned):
+    class MyInt(int):
+        pass
+
+    # INT_TO_BOOL: 0/1 (including int subclasses), reject -1/2/overflow ints
+    assert cast(MyInt(0), bool, Rule.INT_TO_BOOL) is False
+    assert cast(MyInt(1), bool, Rule.INT_TO_BOOL) is True
+    for bad_int in (-1, 2, MyInt(2), 10**30, -(10**30)):
+        assert_aligned(bad_int, bool, Rule.INT_TO_BOOL, False)
+        assert cast(bad_int, bool, Rule.INT_TO_BOOL | Rule.ANY_TO_BOOL) is bool(bad_int)
+
+    # STR_TO_BOOL: ASCII whitespace, Unicode/control .strip() fallback, and near-misses
+    for truthy in ("\t\n\r\v\ftrue ", "tRuE", "1", "\x1ctrue\x1d", "\u00a01\u3000"):
+        assert cast(truthy, bool, Rule.STR_TO_BOOL) is True
+    for falsy in ("\v\fFALSE\r\n", "fAlSe", "0", "\x1efalse\x1f", "\u20030\u00a0"):
+        assert cast(falsy, bool, Rule.STR_TO_BOOL) is False
+
+    for bad_str in (
+        "",
+        "   ",
+        "\t\n\r\v\f",
+        "\u00a0",
+        "01",
+        "00",
+        "truee",
+        "fals",
+        "t",
+        "f",
+        "\x00true",
+        "true\x00",
+        "\ud800",
+        "\ud800true",
+    ):
+        assert_aligned(bad_str, bool, Rule.STR_TO_BOOL, False)
+
+    # Fallthrough from STR_TO_BOOL to ANY_TO_BOOL: whitespace-only "   " becomes True via bool()
+    assert cast("   ", bool, Rule.STR_TO_BOOL | Rule.ANY_TO_BOOL) is True
+    assert cast("", bool, Rule.STR_TO_BOOL | Rule.ANY_TO_BOOL) is False
+    assert cast("yes", bool, Rule.STR_TO_BOOL | Rule.ANY_TO_BOOL) is True
+    assert cast("\ud800", bool, Rule.STR_TO_BOOL | Rule.ANY_TO_BOOL) is True
+    assert cast("0", bool, Rule.STR_TO_BOOL | Rule.ANY_TO_BOOL) is False
+
+    # ANY_TO_BOOL custom __bool__ / __len__ and exception propagation
+    class TruthyLen:
+        def __len__(self) -> int:
+            return 2
+
+    class FalsyLen:
+        def __len__(self) -> int:
+            return 0
+
+    class BrokenBool:
+        def __bool__(self) -> bool:
+            raise RuntimeError("bool-boom")
+
+    assert cast(TruthyLen(), bool, Rule.ANY_TO_BOOL) is True
+    assert cast(FalsyLen(), bool, Rule.ANY_TO_BOOL) is False
+    with pytest.raises(RuntimeError, match="bool-boom"):
+        validate(BrokenBool(), bool, Rule.ANY_TO_BOOL)
+    with pytest.raises(RuntimeError, match="bool-boom"):
+        cast(BrokenBool(), bool, Rule.ANY_TO_BOOL)
+
+
+def test_int_float_complex_boundaries(assert_aligned):
+    class MyInt(int):
+        pass
+
+    # int: subclass identity, strict bool exclusion, float/str boundaries
+    sub = MyInt(7)
+    assert cast(sub, int, Rule.NONE) is sub
+    assert_aligned(True, int, Rule.ALL & ~Rule.BOOL_TO_INT, False)
+    assert_aligned(False, int, Rule.FLOAT_TO_INT_TRUNC | Rule.ANY_TO_BOOL, False)
+
+    assert cast(-0.0, int, Rule.FLOAT_TO_INT_EXACT) == 0
+    assert cast(-3.0, int, Rule.FLOAT_TO_INT_EXACT) == -3
+    assert cast(1e20, int, Rule.FLOAT_TO_INT_EXACT) == int(1e20)
+    assert cast(-1e20, int, Rule.FLOAT_TO_INT_EXACT) == int(-1e20)
+    assert_aligned(0.5, int, Rule.FLOAT_TO_INT_EXACT, False)
+    assert cast(0.5, int, Rule.FLOAT_TO_INT_TRUNC) == 0
+    assert cast(-0.5, int, Rule.FLOAT_TO_INT_TRUNC) == 0
+    assert cast(1e-10, int, Rule.FLOAT_TO_INT_TRUNC) == 0
+    assert cast(-3.7, int, Rule.FLOAT_TO_INT_EXACT | Rule.FLOAT_TO_INT_TRUNC) == -3
+    for bad_f in (float("inf"), float("-inf"), float("nan")):
+        assert_aligned(bad_f, int, Rule.ALL, False)
+
+    assert cast("+42", int, Rule.STR_TO_INT) == 42
+    assert cast("\t \n-123\r\v\f", int, Rule.STR_TO_INT) == -123
+    assert cast("1_000", int, Rule.STR_TO_INT) == 1000
+    assert cast("\u0661\u0662", int, Rule.STR_TO_INT) == 12
+    assert cast("9" * 100, int, Rule.STR_TO_INT) == 10**100 - 1
+    for bad_int_in in ("", "   ", "0x10", "3.0", "12a", "\x00", "1\x002", b"42", bytearray(b"42")):
+        assert_aligned(bad_int_in, int, Rule.ALL, False)
+    if hasattr(sys, "get_int_max_str_digits"):
+        too_many_digits = "1" * (sys.get_int_max_str_digits() + 1)
+        assert_aligned(too_many_digits, int, Rule.STR_TO_INT, False)
+
+    # float: special float identities, int overflow, str & bool boundaries
+    for special in (0.0, -0.0, float("inf"), float("-inf"), float("nan")):
+        res = cast(special, float, Rule.NONE)
+        assert res is special
+        assert validate(special, float) is True
+    assert_aligned(True, float, Rule.ALL & ~Rule.BOOL_TO_FLOAT, False)
+    assert cast(False, float, Rule.BOOL_TO_FLOAT) == 0.0
+    assert cast(-42, float, Rule.INT_TO_FLOAT) == -42.0
+    assert_aligned(10**400, float, Rule.INT_TO_FLOAT, False)
+    assert_aligned(-(10**400), float, Rule.INT_TO_FLOAT, False)
+    assert cast(" \t-1e-5\n ", float, Rule.STR_TO_FLOAT) == -1e-5
+    assert cast("1_2.3_4", float, Rule.STR_TO_FLOAT) == 12.34
+    assert math.isinf(cast("+inf", float, Rule.STR_TO_FLOAT))
+    assert math.isnan(cast("nan", float, Rule.STR_TO_FLOAT))
+    for bad_flt_in in ("", "   ", "1+2j", b"3.14"):
+        assert_aligned(bad_flt_in, float, Rule.ALL, False)
+
+    # complex: special values, numeric overflows, str & bool boundaries
+    c_special = complex(float("nan"), float("inf"))
+    assert cast(c_special, complex, Rule.NONE) is c_special
+    assert_aligned(True, complex, Rule.ALL & ~Rule.BOOL_TO_COMPLEX, False)
+    assert cast(False, complex, Rule.BOOL_TO_COMPLEX) == 0j
+    assert cast(-42, complex, Rule.NUMERIC_TO_COMPLEX) == -42 + 0j
+    assert math.isinf(cast(float("inf"), complex, Rule.NUMERIC_TO_COMPLEX).real)
+    assert math.isnan(cast(float("nan"), complex, Rule.NUMERIC_TO_COMPLEX).real)
+    assert_aligned(-(10**400), complex, Rule.NUMERIC_TO_COMPLEX, False)
+    assert cast("(3-4j)", complex, Rule.STR_TO_COMPLEX) == 3 - 4j
+    assert cast(" 42 ", complex, Rule.STR_TO_COMPLEX) == 42 + 0j
+    assert math.isnan(cast("nanj", complex, Rule.STR_TO_COMPLEX).imag)
+    for bad_cmp_in in ("", "   ", "1 + 2j", b"1+2j"):
+        assert_aligned(bad_cmp_in, complex, Rule.ALL, False)
+
+
+def test_str_bytes_bytearray_edge_cases(assert_aligned):
+    class MyStr(str):
+        pass
+
+    # str: exact surrogate & subclass, empty bytes/bytearray, memoryview rejection, precedence
+    s_sub = MyStr("abc")
+    assert cast(s_sub, str, Rule.NONE) is s_sub
+    assert cast("\ud800", str, Rule.NONE) == "\ud800"
+    assert cast(b"", str, Rule.BYTES_TO_STR) == ""
+    assert cast(bytearray(b""), str, Rule.BYTES_TO_STR) == ""
+    assert_aligned(memoryview(b"hi"), str, Rule.BASIC, False)
+
+    # ANY_TO_STR without BYTES_TO_STR falls back to str(bytes)
+    assert cast(b"ok", str, Rule.ANY_TO_STR) == "b'ok'"
+    assert cast(True, str, Rule.ANY_TO_STR) == "True"
+    assert cast(False, str, Rule.BOOL_TO_STR) == "False"
+    # BYTES_TO_STR beats ANY_TO_STR even on invalid UTF-8 bytearray
+    assert_aligned(bytearray(b"\xff"), str, Rule.BYTES_TO_STR | Rule.ANY_TO_STR, False)
+
+    # NUMERIC_TO_STR covers int, float, complex, Decimal
+    for num in (-7, float("inf"), 1 - 2j, Decimal("NaN")):
+        assert cast(num, str, Rule.NUMERIC_TO_STR) == str(num)
+    assert cast(UUID("12345678-1234-5678-1234-567812345678"), str, Rule.UUID_TO_STR) == (
+        "12345678-1234-5678-1234-567812345678"
+    )
+
+    class BrokenStr:
+        def __str__(self) -> str:
+            raise RuntimeError("str-boom")
+
+    with pytest.raises(RuntimeError, match="str-boom"):
+        validate(BrokenStr(), str, Rule.ANY_TO_STR)
+    with pytest.raises(RuntimeError, match="str-boom"):
+        cast(BrokenStr(), str, Rule.ANY_TO_STR)
+
+    # bytes / bytearray: exact identity, memoryview slices/casts, rule isolation, non-sequence rejections
+    raw_b = b"abc"
+    raw_ba = bytearray(b"abc")
+    assert cast(raw_b, bytes, Rule.NONE) is raw_b
+    assert cast(raw_ba, bytearray, Rule.NONE) is raw_ba
+    assert cast("", bytes, Rule.STR_TO_BYTES) == b""
+    assert cast("", bytearray, Rule.STR_TO_BYTEARRAY) == bytearray()
+
+    sliced_mv = memoryview(b"abcdef")[1:4]
+    int_mv = memoryview(b"\x01\x02\x03\x04").cast("I")
+    assert cast(sliced_mv, bytes, Rule.MEMORYVIEW_TO_BYTES) == b"bcd"
+    assert cast(sliced_mv, bytearray, Rule.MEMORYVIEW_TO_BYTEARRAY) == bytearray(b"bcd")
+    assert cast(int_mv, bytes, Rule.MEMORYVIEW_TO_BYTES) == b"\x01\x02\x03\x04"
+    assert cast(int_mv, bytearray, Rule.MEMORYVIEW_TO_BYTEARRAY) == bytearray(b"\x01\x02\x03\x04")
+    assert cast(memoryview(b""), bytes, Rule.MEMORYVIEW_TO_BYTES) == b""
+
+    assert_aligned(memoryview(b"a"), bytes, Rule.BYTEARRAY_TO_BYTES | Rule.STR_TO_BYTES, False)
+    assert_aligned(
+        memoryview(b"a"), bytearray, Rule.BYTES_TO_BYTEARRAY | Rule.STR_TO_BYTEARRAY, False
+    )
+    assert_aligned(bytearray(b"a"), bytes, Rule.MEMORYVIEW_TO_BYTES, False)
+    assert_aligned(b"a", bytearray, Rule.MEMORYVIEW_TO_BYTEARRAY, False)
+
+    for bad_bin in (3, True, [1, 2], (1, 2)):
+        assert_aligned(bad_bin, bytes, Rule.ALL, False)
+        assert_aligned(bad_bin, bytearray, Rule.ALL, False)
