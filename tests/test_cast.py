@@ -526,7 +526,8 @@ def test_recursive_spec_gc_collectible():
     @dataclass
     class LocalNode:
         value: int
-        child: Optional["LocalNode"] = None
+        # Use PEP 604 union so Python 3.10's typing._tp_cache does not retain LocalNode.
+        child: LocalNode | None = None
 
     globals()["LocalNode"] = LocalNode
     try:

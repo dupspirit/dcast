@@ -39,9 +39,9 @@ dcast_cast_union(PyObject *obj, const DcastSpec *spec, DcastRules rules, DcastEr
 }
 
 /* Both field structs start with PyObject *name, enabling a single extra-key checker. */
-_Static_assert(offsetof(DcastField, name) == 0 &&
-               offsetof(DcastTypedDictField, name) == 0,
-               "Field structs must start with PyObject *name");
+typedef char dcast_assert_field_name_offset[
+    (offsetof(DcastField, name) == 0 && offsetof(DcastTypedDictField, name) == 0) ? 1 : -1
+];
 
 static int
 key_in_fields(PyObject *key, const void *fields, size_t stride, Py_ssize_t count)
