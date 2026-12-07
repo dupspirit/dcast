@@ -9,7 +9,7 @@ ext_modules = [
             "csrc/rules.c",
             "csrc/error.c",
             "csrc/validate.c",
-            "csrc/datacast.c",
+            "csrc/cast.c",
             "csrc/caster.c",
         ],
         include_dirs=["csrc"],

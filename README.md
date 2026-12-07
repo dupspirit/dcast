@@ -1,4 +1,4 @@
-`dcast` is a lightweight Python data validation and casting library with zero external dependencies. It validates and converts values against native Python type annotations and `dataclass` definitions, keeping `validate` and `datacast` strictly aligned so that validation always reflects exact castability.
+`dcast` is a lightweight Python data validation and casting library with zero external dependencies. It validates and converts values against native Python type annotations and `dataclass` definitions, keeping `validate` and `cast` strictly aligned so that validation always reflects exact castability.
 
 Instead of relying on hidden heuristics, `dcast` exposes an explicit, composable coercion rule system (`Rule`). Each conversion is an individual `IntFlag` bit (`Rule.<TARGET>_FROM_<SOURCE>`) that can be combined with bitwise operators or chosen from built-in presets (`Rule.NONE`, `Rule.BASIC`, `Rule.EXTENDED`, `Rule.UNSAFE`, `Rule.ALL`). For reusable configurations, `Caster(rules)` stores the compiled rule mask immutably in C so every `.validate()` and `.cast()` call runs with fixed, predictable behavior.
 
@@ -31,7 +31,7 @@ pip install -e ".[dev]"
 
 ```python
 from dataclasses import dataclass, field
-from dcast import validate, datacast, Caster, Rule
+from dcast import validate, cast, Caster, Rule
 
 
 @dataclass
@@ -46,16 +46,16 @@ validate(User("Alice", 30), User)                        # True
 validate({"name": "Alice", "age": 30}, User)             # False
 validate({"name": "Alice", "age": "30"}, User, strict=False)  # True
 
-# datacast uses Rule.BASIC by default (safe, predictable coercions)
-user = datacast({"name": "Alice", "age": "30"}, User)
+# cast uses Rule.BASIC by default (safe, predictable coercions)
+user = cast({"name": "Alice", "age": "30"}, User)
 # User(name='Alice', age=30, tags=[])
 
-user = datacast(["Bob", "25", ("dev",)], User)
+user = cast(["Bob", "25", ("dev",)], User)
 # User(name='Bob', age=25, tags=['dev'])
 
 # Strict casting with Rule.NONE (or custom rule combinations)
-datacast(42, int, Rule.NONE)                             # 42
-datacast(3.7, int, Rule.BASIC | Rule.INT_FROM_FLOAT_TRUNC)  # 3
+cast(42, int, Rule.NONE)                             # 42
+cast(3.7, int, Rule.BASIC | Rule.INT_FROM_FLOAT_TRUNC)  # 3
 
 # Immutable C-level Caster with pre-configured rules
 strict_caster = Caster(Rule.NONE)
@@ -63,7 +63,7 @@ strict_caster.validate(User("Alice", 30), User)          # True
 strict_caster.cast(User("Alice", 30), User)              # User(name='Alice', age=30, tags=[])
 
 # Invalid input raises ValidationError (subclass of ValueError)
-datacast({"name": "Alice", "age": "not-an-int"}, User)
+cast({"name": "Alice", "age": "not-an-int"}, User)
 ```
 
 ## API Reference
@@ -83,7 +83,7 @@ Return `True` if `value` matches the `target` type.
 **Raises**
 - `TypeError`: If `target` is not a supported type.
 
-### `datacast(value, target, rules=Rule.BASIC, *, default=...) -> T`
+### `cast(value, target, rules=Rule.BASIC, *, default=...) -> T`
 
 Cast `value` to the `target` type using the specified coercion rules, constructing containers and `dataclass` instances as needed.
 
@@ -124,7 +124,7 @@ Immutable C-level validator and caster with pre-configured coercion rules.
 - **Collections**: `list` / `list[T]`, `tuple` / `tuple[T, ...]` / `tuple[T1, T2]` / `tuple[()]`, `set` / `set[T]`, `frozenset` / `frozenset[T]`, `dict` / `dict[K, V]`.
 - **Composite**: `Union` / `Optional` / `|` (runs an exact `Rule.NONE` pass across all branches first, then falls back to declared order with active rules), `Enum` (including `IntEnum`, `StrEnum`, `Flag`, `IntFlag`), `TypedDict` (including `total=False`, `Required` / `NotRequired`, and recursive definitions), `NamedTuple` (both `typing.NamedTuple` and `collections.namedtuple`, including defaults and recursive definitions), and `dataclass` (including defaults, `kw_only` fields, and recursive definitions).
 
-`validate` and `datacast` are strictly aligned: `validate(v, T, strict=True)` matches `datacast(v, T, Rule.NONE)`, `validate(v, T, strict=False)` matches `datacast(v, T, Rule.BASIC)`, and `caster.validate(v, T)` always matches `caster.cast(v, T)`.
+`validate` and `cast` are strictly aligned: `validate(v, T, strict=True)` matches `cast(v, T, Rule.NONE)`, `validate(v, T, strict=False)` matches `cast(v, T, Rule.BASIC)`, and `caster.validate(v, T)` always matches `caster.cast(v, T)`.
 
 ## Coercion Rules
 
@@ -217,7 +217,7 @@ All flags below are members of `Rule` (e.g., `Rule.BOOL_FROM_INT`).
 ### Rule Presets
 
 - **`Rule.NONE`** (`0`): Exact types only (strict mode).
-- **`Rule.BASIC`** *(default for `datacast`)*:
+- **`Rule.BASIC`** *(default for `cast`)*:
   `BOOL_FROM_INT | BOOL_FROM_STR | INT_FROM_FLOAT_EXACT | INT_FROM_DECIMAL_EXACT | INT_FROM_STR | FLOAT_FROM_INT | FLOAT_FROM_STR | COMPLEX_FROM_NUMERIC | COMPLEX_FROM_STR | STR_FROM_BYTES | STR_FROM_UUID | BYTES_FROM_BYTEARRAY | BYTES_FROM_MEMORYVIEW | BYTES_FROM_STR | BYTEARRAY_FROM_BYTES | BYTEARRAY_FROM_MEMORYVIEW | BYTEARRAY_FROM_STR | LIST_FROM_TUPLE | TUPLE_FROM_LIST | SET_FROM_ANYSET | SET_FROM_SEQ | DICT_FROM_MAP | DATACLASS_FROM_MAP | DATACLASS_FROM_SEQ | ENUM_FROM_VALUE | NAMEDTUPLE_FROM_MAP | NAMEDTUPLE_FROM_SEQ | DECIMAL_FROM_INT | DECIMAL_FROM_STR | UUID_FROM_STR | UUID_FROM_BYTES | PATH_FROM_STR | DATETIME_FROM_STR | DATE_FROM_STR | TIME_FROM_STR | TIMEDELTA_FROM_NUMERIC | TIMEDELTA_FROM_STR`
 - **`Rule.EXTENDED`**:
   `BASIC | INT_FROM_BOOL | FLOAT_FROM_BOOL | FLOAT_FROM_DECIMAL | COMPLEX_FROM_BOOL | STR_FROM_NUMERIC | STR_FROM_BOOL | LIST_FROM_SET | LIST_FROM_ITER | TUPLE_FROM_SET | TUPLE_FROM_ITER | SET_FROM_ITER | DICT_FROM_ITER | DATACLASS_FROM_ITER | ENUM_FROM_NAME | NAMEDTUPLE_FROM_ITER | DECIMAL_FROM_FLOAT | DECIMAL_FROM_BOOL | UUID_FROM_INT | DATETIME_FROM_DATE | DATETIME_FROM_TIMESTAMP`

@@ -1,4 +1,4 @@
-#include "datacast.h"
+#include "cast.h"
 #include "validate.h"
 
 #include <math.h>
@@ -557,7 +557,7 @@ cast_list_from_iter(PyObject *iter, const DcastSpec *item_spec,
     PyObject *item = NULL;
     Py_ssize_t idx = 0;
     while ((item = PyIter_Next(iter)) != NULL) {
-        PyObject *casted = dcast_datacast_spec(item, item_spec, rules, err);
+        PyObject *casted = dcast_cast_spec(item, item_spec, rules, err);
         Py_DECREF(item);
         if (casted == NULL) {
             dcast_err_push_index(err, idx);
@@ -601,7 +601,7 @@ cast_list(PyObject *value, const DcastSpec *spec, DcastRules rules, DcastError *
                 Py_DECREF(out);
                 return NULL;
             }
-            PyObject *casted = dcast_datacast_spec(item, item_spec, rules, err);
+            PyObject *casted = dcast_cast_spec(item, item_spec, rules, err);
             if (casted == NULL) {
                 dcast_err_push_index(err, i);
                 Py_DECREF(out);
@@ -659,7 +659,7 @@ cast_tuple_var(PyObject *value, const DcastSpec *spec, DcastRules rules, DcastEr
                 Py_DECREF(out);
                 return NULL;
             }
-            PyObject *casted = dcast_datacast_spec(item, item_spec, rules, err);
+            PyObject *casted = dcast_cast_spec(item, item_spec, rules, err);
             if (casted == NULL) {
                 dcast_err_push_index(err, i);
                 Py_DECREF(out);
@@ -729,7 +729,7 @@ cast_tuple_fixed(PyObject *value, const DcastSpec *spec,
                 Py_DECREF(out);
                 return NULL;
             }
-            PyObject *casted = dcast_datacast_spec(item, items[i], rules, err);
+            PyObject *casted = dcast_cast_spec(item, items[i], rules, err);
             if (casted == NULL) {
                 dcast_err_push_index(err, i);
                 Py_DECREF(out);
@@ -778,7 +778,7 @@ cast_tuple_fixed(PyObject *value, const DcastSpec *spec,
                               "Expected tuple of length %zd, got length %zd", count, i);
             return NULL;
         }
-        PyObject *casted = dcast_datacast_spec(item, items[i], rules, err);
+        PyObject *casted = dcast_cast_spec(item, items[i], rules, err);
         Py_DECREF(item);
         if (casted == NULL) {
             dcast_err_push_index(err, i);
@@ -845,7 +845,7 @@ cast_set_like(PyObject *value, const DcastSpec *item_spec, int is_frozen,
 
     PyObject *item = NULL;
     while ((item = PyIter_Next(iter)) != NULL) {
-        PyObject *casted = dcast_datacast_spec(item, item_spec, rules, err);
+        PyObject *casted = dcast_cast_spec(item, item_spec, rules, err);
         Py_DECREF(item);
         if (casted == NULL) {
             dcast_err_push_set_item(err);
@@ -886,12 +886,12 @@ cast_dict_entry(PyObject *out, PyObject *k, PyObject *v,
                 const DcastSpec *key_spec, const DcastSpec *val_spec,
                 DcastRules rules, DcastError *err)
 {
-    PyObject *cast_k = dcast_datacast_spec(k, key_spec, rules, err);
+    PyObject *cast_k = dcast_cast_spec(k, key_spec, rules, err);
     if (cast_k == NULL) {
         dcast_err_push_dict_key(err, k);
         return NULL;
     }
-    PyObject *cast_v = dcast_datacast_spec(v, val_spec, rules, err);
+    PyObject *cast_v = dcast_cast_spec(v, val_spec, rules, err);
     if (cast_v == NULL) {
         dcast_err_push_key(err, k);
         Py_DECREF(cast_k);
@@ -1047,7 +1047,7 @@ cast_union(PyObject *value, const DcastSpec *spec, DcastRules rules, DcastError 
 
     /* Pass 1: try exact match (Rule.NONE) first. */
     for (Py_ssize_t i = 0; i < count; i++) {
-        PyObject *res = dcast_datacast_spec(value, items[i], DCAST_RULES_NONE, NULL);
+        PyObject *res = dcast_cast_spec(value, items[i], DCAST_RULES_NONE, NULL);
         if (res != NULL) {
             return res;
         }
@@ -1059,7 +1059,7 @@ cast_union(PyObject *value, const DcastSpec *spec, DcastRules rules, DcastError 
     /* Pass 2: if coercion rules are enabled, try declared order with rules. */
     if (!dcast_rules_is_none(rules)) {
         for (Py_ssize_t i = 0; i < count; i++) {
-            PyObject *res = dcast_datacast_spec(value, items[i], rules, NULL);
+            PyObject *res = dcast_cast_spec(value, items[i], rules, NULL);
             if (res != NULL) {
                 return res;
             }
@@ -1234,7 +1234,7 @@ cast_record_from_container(PyObject *value, PyObject *cls,
                     }
                     continue;
                 }
-                PyObject *casted = dcast_datacast_spec(item, fields[i].spec, rules, err);
+                PyObject *casted = dcast_cast_spec(item, fields[i].spec, rules, err);
                 if (casted == NULL) {
                     dcast_err_push_field(err, fields[i].name);
                     Py_DECREF(kwargs);
@@ -1283,7 +1283,7 @@ cast_record_from_container(PyObject *value, PyObject *cls,
                     Py_DECREF(kwargs);
                     return NULL;
                 }
-                PyObject *casted = dcast_datacast_spec(item, fields[i].spec, rules, err);
+                PyObject *casted = dcast_cast_spec(item, fields[i].spec, rules, err);
                 Py_DECREF(item);
                 if (casted == NULL) {
                     dcast_err_push_field(err, fields[i].name);
@@ -1329,7 +1329,7 @@ cast_record_from_container(PyObject *value, PyObject *cls,
                     Py_DECREF(kwargs);
                     return NULL;
                 }
-                PyObject *casted = dcast_datacast_spec(item, fields[i].spec, rules, err);
+                PyObject *casted = dcast_cast_spec(item, fields[i].spec, rules, err);
                 if (casted == NULL) {
                     dcast_err_push_field(err, fields[i].name);
                     Py_DECREF(kwargs);
@@ -1403,7 +1403,7 @@ cast_record_from_container(PyObject *value, PyObject *cls,
                 }
                 continue;
             }
-            PyObject *casted = dcast_datacast_spec(item, fields[i].spec, rules, err);
+            PyObject *casted = dcast_cast_spec(item, fields[i].spec, rules, err);
             Py_DECREF(item);
             if (casted == NULL) {
                 dcast_err_push_field(err, fields[i].name);
@@ -1474,7 +1474,7 @@ cast_dataclass(PyObject *value, const DcastSpec *spec,
                 }
                 return NULL;
             }
-            PyObject *casted = dcast_datacast_spec(attr, fields[i].spec, rules, err);
+            PyObject *casted = dcast_cast_spec(attr, fields[i].spec, rules, err);
             if (casted == NULL) {
                 dcast_err_push_field(err, fields[i].name);
                 Py_DECREF(attr);
@@ -1541,7 +1541,7 @@ cast_enum(PyObject *value, const DcastSpec *spec, DcastRules rules, DcastError *
         PyObject *lookup = value;
         PyObject *coerced = NULL;
         if (spec->data.enum_.value_spec != NULL) {
-            coerced = dcast_datacast_spec(
+            coerced = dcast_cast_spec(
                 value, spec->data.enum_.value_spec, rules, NULL);
             if (coerced == NULL) {
                 if (PyErr_Occurred()) {
@@ -1615,7 +1615,7 @@ cast_typeddict_from_dict(PyObject *dict_val, const DcastSpec *spec,
             }
             continue;
         }
-        PyObject *casted = dcast_datacast_spec(item, fields[i].spec, rules, err);
+        PyObject *casted = dcast_cast_spec(item, fields[i].spec, rules, err);
         if (casted == NULL) {
             dcast_err_push_key(err, fields[i].name);
             Py_DECREF(out);
@@ -1673,7 +1673,7 @@ cast_typeddict(PyObject *value, const DcastSpec *spec,
                     Py_DECREF(out);
                     return NULL;
                 }
-                PyObject *casted = dcast_datacast_spec(
+                PyObject *casted = dcast_cast_spec(
                     item, fields[i].spec, rules, err);
                 Py_DECREF(item);
                 if (casted == NULL) {
@@ -1782,7 +1782,7 @@ cast_namedtuple(PyObject *value, const DcastSpec *spec,
                 Py_DECREF(kwargs);
                 return NULL;
             }
-            PyObject *casted = dcast_datacast_spec(item, fields[i].spec, rules, err);
+            PyObject *casted = dcast_cast_spec(item, fields[i].spec, rules, err);
             if (casted == NULL) {
                 dcast_err_push_field(err, fields[i].name);
                 Py_DECREF(kwargs);
@@ -2437,7 +2437,7 @@ cast_timedelta(PyObject *value, const DcastSpec *spec,
 }
 
 PyObject *
-dcast_datacast_spec(PyObject *value, const DcastSpec *spec,
+dcast_cast_spec(PyObject *value, const DcastSpec *spec,
                     DcastRules rules, DcastError *err)
 {
     if (Py_EnterRecursiveCall(" while casting value")) {
@@ -2571,7 +2571,7 @@ dcast_cast_with_default(PyObject *value, const DcastSpec *spec,
     }
 
     if (default_val != NULL) {
-        PyObject *result = dcast_datacast_spec(value, spec, rules, NULL);
+        PyObject *result = dcast_cast_spec(value, spec, rules, NULL);
         if (result == NULL && !PyErr_Occurred()) {
             Py_INCREF(default_val);
             return default_val;
@@ -2581,7 +2581,7 @@ dcast_cast_with_default(PyObject *value, const DcastSpec *spec,
 
     DcastError err;
     dcast_err_init(&err);
-    PyObject *result = dcast_datacast_spec(value, spec, rules, &err);
+    PyObject *result = dcast_cast_spec(value, spec, rules, &err);
     if (result == NULL) {
         if (!PyErr_Occurred()) {
             dcast_err_raise(&err);
@@ -2592,7 +2592,7 @@ dcast_cast_with_default(PyObject *value, const DcastSpec *spec,
 }
 
 PyObject *
-dcast_py_datacast(PyObject *self, PyObject *args, PyObject *kwargs)
+dcast_py_cast(PyObject *self, PyObject *args, PyObject *kwargs)
 {
     (void)self;
     static char *kwlist[] = {"value", "target", "rules", "default", NULL};
@@ -2602,7 +2602,7 @@ dcast_py_datacast(PyObject *self, PyObject *args, PyObject *kwargs)
     PyObject *default_val = NULL;
 
     if (!PyArg_ParseTupleAndKeywords(
-            args, kwargs, "OO|O$O:datacast", kwlist,
+            args, kwargs, "OO|O$O:cast", kwlist,
             &value, &target, &rules_obj, &default_val)) {
         return NULL;
     }

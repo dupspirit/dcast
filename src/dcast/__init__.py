@@ -9,7 +9,7 @@ from dcast._core import (
     _RULE_DEFS,
     Caster,
     ValidationError,
-    datacast,
+    cast,
     set_compiler,
     set_rule_type,
     validate,
@@ -26,4 +26,4 @@ Rule = IntFlag("Rule", _RULE_DEFS)
 set_compiler(compile_spec)
 set_rule_type(Rule)
 
-__all__ = ["__version__", "Caster", "Rule", "ValidationError", "validate", "datacast"]
+__all__ = ["__version__", "Caster", "Rule", "ValidationError", "validate", "cast"]

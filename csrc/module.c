@@ -1,8 +1,8 @@
 /* CPython abi3 module entrypoint for dcast._core. */
 #include <Python.h>
 
+#include "cast.h"
 #include "caster.h"
-#include "datacast.h"
 #include "rules.h"
 #include "spec.h"
 #include "validate.h"
@@ -13,8 +13,8 @@ static PyMethodDef dcast_methods[] = {
      "Return True if value matches target.\n\n"
      "When strict is True, types must match exactly with no coercion.\n"
      "When strict is False, checks castability under Rule.BASIC."},
-    {"datacast", (PyCFunction)dcast_py_datacast, METH_VARARGS | METH_KEYWORDS,
-     "datacast(value, target, rules=Rule.BASIC, *, default=...)\n--\n\n"
+    {"cast", (PyCFunction)dcast_py_cast, METH_VARARGS | METH_KEYWORDS,
+     "cast(value, target, rules=Rule.BASIC, *, default=...)\n--\n\n"
      "Cast value to target using the given coercion rules.\n\n"
      "Raises ValidationError on mismatch unless default is provided."},
     {"set_compiler", dcast_py_set_compiler, METH_O,

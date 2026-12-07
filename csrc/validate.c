@@ -1,6 +1,6 @@
 #include "validate.h"
 
-#include "datacast.h"
+#include "cast.h"
 
 static int validate_strict(PyObject *value, const DcastSpec *spec);
 
@@ -382,7 +382,7 @@ dcast_validate_spec(PyObject *value, const DcastSpec *spec, DcastRules rules)
         return validate_strict(value, spec);
     }
 
-    PyObject *casted = dcast_datacast_spec(value, spec, rules, NULL);
+    PyObject *casted = dcast_cast_spec(value, spec, rules, NULL);
     if (casted != NULL) {
         Py_DECREF(casted);
         return 1;
