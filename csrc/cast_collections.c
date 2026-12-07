@@ -371,7 +371,7 @@ dcast_cast_set_like(PyObject *obj, const DcastSpec *item_spec, int is_frozen,
 {
     const char *expected = is_frozen ? "frozenset" : "set";
     int exact = is_frozen ? PyFrozenSet_Check(obj) : PySet_Check(obj);
-    if (exact && item_spec->kind == SPEC_ANY) {
+    if (exact && (item_spec->kind == SPEC_ANY || PySet_Size(obj) == 0)) {
         Py_INCREF(obj);
         return obj;
     }
@@ -500,7 +500,8 @@ dcast_cast_dict(PyObject *obj, const DcastSpec *spec, DcastRules rules, DcastErr
     const DcastSpec *val_spec = spec->data.dict.value;
 
     if (PyDict_Check(obj)) {
-        if (key_spec->kind == SPEC_ANY && val_spec->kind == SPEC_ANY) {
+        if ((key_spec->kind == SPEC_ANY && val_spec->kind == SPEC_ANY) ||
+            PyDict_Size(obj) == 0) {
             Py_INCREF(obj);
             return obj;
         }

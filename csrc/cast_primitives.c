@@ -23,52 +23,61 @@ dcast_cast_bool(PyObject *obj, DcastRules rules, DcastError *err)
         Py_ssize_t len = 0;
         const char *s = PyUnicode_AsUTF8AndSize(obj, &len);
         if (s == NULL) {
-            return NULL;
-        }
-        PyObject *stripped = NULL;
-        while (len > 0 && (*s == ' ' || *s == '\t' || *s == '\n' ||
-                           *s == '\r' || *s == '\v' || *s == '\f')) {
-            s++;
-            len--;
-        }
-        while (len > 0 && (s[len - 1] == ' ' || s[len - 1] == '\t' ||
-                           s[len - 1] == '\n' || s[len - 1] == '\r' ||
-                           s[len - 1] == '\v' || s[len - 1] == '\f')) {
-            len--;
-        }
-        /* Fall back to str.strip() for non-ASCII / control Unicode whitespace. */
-        if (len > 0 && (((unsigned char)s[0] >= 0x80 || (unsigned char)s[0] < 0x20) ||
-                        ((unsigned char)s[len - 1] >= 0x80 || (unsigned char)s[len - 1] < 0x20))) {
-            stripped = PyObject_CallMethod(obj, "strip", NULL);
-            if (stripped == NULL) {
+            if (!PyErr_ExceptionMatches(PyExc_UnicodeEncodeError)) {
                 return NULL;
             }
-            s = PyUnicode_AsUTF8AndSize(stripped, &len);
-            if (s == NULL) {
-                Py_DECREF(stripped);
-                return NULL;
+            PyErr_Clear();
+        } else {
+            PyObject *stripped = NULL;
+            while (len > 0 && (*s == ' ' || *s == '\t' || *s == '\n' ||
+                               *s == '\r' || *s == '\v' || *s == '\f')) {
+                s++;
+                len--;
             }
-        }
-        int matched = -1;
-        if ((len == 1 && s[0] == '1') ||
-            (len == 4 &&
-             (s[0] == 't' || s[0] == 'T') &&
-             (s[1] == 'r' || s[1] == 'R') &&
-             (s[2] == 'u' || s[2] == 'U') &&
-             (s[3] == 'e' || s[3] == 'E'))) {
-            matched = 1;
-        } else if ((len == 1 && s[0] == '0') ||
-                   (len == 5 &&
-                    (s[0] == 'f' || s[0] == 'F') &&
-                    (s[1] == 'a' || s[1] == 'A') &&
-                    (s[2] == 'l' || s[2] == 'L') &&
-                    (s[3] == 's' || s[3] == 'S') &&
-                    (s[4] == 'e' || s[4] == 'E'))) {
-            matched = 0;
-        }
-        Py_XDECREF(stripped);
-        if (matched >= 0) {
-            return PyBool_FromLong(matched);
+            while (len > 0 && (s[len - 1] == ' ' || s[len - 1] == '\t' ||
+                               s[len - 1] == '\n' || s[len - 1] == '\r' ||
+                               s[len - 1] == '\v' || s[len - 1] == '\f')) {
+                len--;
+            }
+            /* Fall back to str.strip() for non-ASCII / control Unicode whitespace. */
+            if (len > 0 && (((unsigned char)s[0] >= 0x80 || (unsigned char)s[0] < 0x20) ||
+                            ((unsigned char)s[len - 1] >= 0x80 || (unsigned char)s[len - 1] < 0x20))) {
+                stripped = PyObject_CallMethod(obj, "strip", NULL);
+                if (stripped == NULL) {
+                    return NULL;
+                }
+                s = PyUnicode_AsUTF8AndSize(stripped, &len);
+                if (s == NULL) {
+                    Py_DECREF(stripped);
+                    if (!PyErr_ExceptionMatches(PyExc_UnicodeEncodeError)) {
+                        return NULL;
+                    }
+                    PyErr_Clear();
+                }
+            }
+            if (s != NULL) {
+                int matched = -1;
+                if ((len == 1 && s[0] == '1') ||
+                    (len == 4 &&
+                     (s[0] == 't' || s[0] == 'T') &&
+                     (s[1] == 'r' || s[1] == 'R') &&
+                     (s[2] == 'u' || s[2] == 'U') &&
+                     (s[3] == 'e' || s[3] == 'E'))) {
+                    matched = 1;
+                } else if ((len == 1 && s[0] == '0') ||
+                           (len == 5 &&
+                            (s[0] == 'f' || s[0] == 'F') &&
+                            (s[1] == 'a' || s[1] == 'A') &&
+                            (s[2] == 'l' || s[2] == 'L') &&
+                            (s[3] == 's' || s[3] == 'S') &&
+                            (s[4] == 'e' || s[4] == 'E'))) {
+                    matched = 0;
+                }
+                Py_XDECREF(stripped);
+                if (matched >= 0) {
+                    return PyBool_FromLong(matched);
+                }
+            }
         }
     }
     if (dcast_rules_any(rules, DCAST_R_ANY_TO_BOOL)) {

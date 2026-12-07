@@ -193,7 +193,7 @@ dcast_cast_datetime(PyObject *obj, const DcastSpec *spec,
 {
     PyObject *cls = spec->data.stdlib.cls;
     PyObject *date_cls = spec->data.stdlib.aux1;
-    PyObject *utc = spec->data.stdlib.aux2;
+    PyObject *aux2 = spec->data.stdlib.aux2;
 
     int is_inst = PyObject_IsInstance(obj, cls);
     if (is_inst < 0) {
@@ -224,20 +224,27 @@ dcast_cast_datetime(PyObject *obj, const DcastSpec *spec,
             return NULL;
         }
         if (is_date) {
-            PyObject *year = PyObject_GetAttrString(obj, "year");
-            PyObject *month = PyObject_GetAttrString(obj, "month");
-            PyObject *day = PyObject_GetAttrString(obj, "day");
-            if (year == NULL || month == NULL || day == NULL) {
-                Py_XDECREF(year);
-                Py_XDECREF(month);
-                Py_XDECREF(day);
+            int is_dt = dcast_is_stdlib_instance(
+                obj, dcast_str_datetime_mod, dcast_str_datetime_cls);
+            if (is_dt < 0) {
                 return NULL;
             }
-            PyObject *res = PyObject_CallFunctionObjArgs(cls, year, month, day, NULL);
-            Py_DECREF(year);
-            Py_DECREF(month);
-            Py_DECREF(day);
-            return res;
+            if (!is_dt) {
+                PyObject *year = PyObject_GetAttrString(obj, "year");
+                PyObject *month = PyObject_GetAttrString(obj, "month");
+                PyObject *day = PyObject_GetAttrString(obj, "day");
+                if (year == NULL || month == NULL || day == NULL) {
+                    Py_XDECREF(year);
+                    Py_XDECREF(month);
+                    Py_XDECREF(day);
+                    return NULL;
+                }
+                PyObject *res = PyObject_CallFunctionObjArgs(cls, year, month, day, NULL);
+                Py_DECREF(year);
+                Py_DECREF(month);
+                Py_DECREF(day);
+                return res;
+            }
         }
     }
 
@@ -253,15 +260,69 @@ dcast_cast_datetime(PyObject *obj, const DcastSpec *spec,
                 return NULL;
             }
         }
-        PyObject *res = PyObject_CallMethod(cls, "fromtimestamp", "OO", obj, utc);
-        if (res == NULL &&
-            (PyErr_ExceptionMatches(PyExc_OverflowError) ||
-             PyErr_ExceptionMatches(PyExc_OSError) ||
-             PyErr_ExceptionMatches(PyExc_ValueError))) {
-            PyErr_Clear();
-            dcast_err_set_spec(err, spec, obj);
+        /* Use UTC epoch + timedelta instead of datetime.fromtimestamp so negative
+           timestamps work portably on Windows (CRT rejects pre-1970 values). */
+        PyObject *epoch = PyTuple_GetItem(aux2, 0);
+        PyObject *timedelta_cls = PyTuple_GetItem(aux2, 1);
+        PyObject *td = call_single_kwarg(timedelta_cls, "seconds", obj);
+        if (td == NULL) {
+            if (PyErr_ExceptionMatches(PyExc_OverflowError) ||
+                PyErr_ExceptionMatches(PyExc_ValueError)) {
+                PyErr_Clear();
+                dcast_err_set_spec(err, spec, obj);
+            }
+            return NULL;
         }
-        return res;
+        PyObject *res = PyNumber_Add(epoch, td);
+        Py_DECREF(td);
+        if (res == NULL) {
+            if (PyErr_ExceptionMatches(PyExc_OverflowError) ||
+                PyErr_ExceptionMatches(PyExc_ValueError)) {
+                PyErr_Clear();
+                dcast_err_set_spec(err, spec, obj);
+            }
+            return NULL;
+        }
+        int ok = PyObject_IsInstance(res, cls);
+        if (ok < 0) {
+            Py_DECREF(res);
+            return NULL;
+        }
+        if (ok) {
+            return res;
+        }
+        PyObject *year = PyObject_GetAttrString(res, "year");
+        PyObject *month = PyObject_GetAttrString(res, "month");
+        PyObject *day = PyObject_GetAttrString(res, "day");
+        PyObject *hour = PyObject_GetAttrString(res, "hour");
+        PyObject *minute = PyObject_GetAttrString(res, "minute");
+        PyObject *second = PyObject_GetAttrString(res, "second");
+        PyObject *microsecond = PyObject_GetAttrString(res, "microsecond");
+        PyObject *tzinfo = PyObject_GetAttrString(res, "tzinfo");
+        Py_DECREF(res);
+        if (year == NULL || month == NULL || day == NULL || hour == NULL ||
+            minute == NULL || second == NULL || microsecond == NULL || tzinfo == NULL) {
+            Py_XDECREF(year);
+            Py_XDECREF(month);
+            Py_XDECREF(day);
+            Py_XDECREF(hour);
+            Py_XDECREF(minute);
+            Py_XDECREF(second);
+            Py_XDECREF(microsecond);
+            Py_XDECREF(tzinfo);
+            return NULL;
+        }
+        PyObject *sub = PyObject_CallFunctionObjArgs(
+            cls, year, month, day, hour, minute, second, microsecond, tzinfo, NULL);
+        Py_DECREF(year);
+        Py_DECREF(month);
+        Py_DECREF(day);
+        Py_DECREF(hour);
+        Py_DECREF(minute);
+        Py_DECREF(second);
+        Py_DECREF(microsecond);
+        Py_DECREF(tzinfo);
+        return sub;
     }
 
     dcast_err_set_spec(err, spec, obj);
@@ -583,6 +644,10 @@ dcast_cast_timedelta(PyObject *obj, const DcastSpec *spec,
         const char *s = PyUnicode_AsUTF8AndSize(stripped, &len);
         if (s == NULL) {
             Py_DECREF(stripped);
+            if (PyErr_ExceptionMatches(PyExc_UnicodeEncodeError)) {
+                PyErr_Clear();
+                dcast_err_set_spec(err, spec, obj);
+            }
             return NULL;
         }
         if (len == 0) {

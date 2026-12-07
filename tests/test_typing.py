@@ -89,6 +89,8 @@ class BadEq(Enum):
     def __eq__(self, other: object) -> bool:
         raise RuntimeError("eq boom")
 
+    __hash__ = Enum.__hash__
+
 
 class BrokenMissingEnum(Enum):
     OK = "ok"

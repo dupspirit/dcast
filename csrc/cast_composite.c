@@ -595,6 +595,8 @@ dcast_cast_typeddict(PyObject *obj, const DcastSpec *spec,
                 Py_DECREF(tmp);
                 return NULL;
             }
+            Py_INCREF(k);
+            Py_INCREF(v);
             if (PyDict_SetItem(tmp, k, v) < 0) {
                 int is_unhashable = PyErr_ExceptionMatches(PyExc_TypeError);
                 if (is_unhashable) {
@@ -602,11 +604,15 @@ dcast_cast_typeddict(PyObject *obj, const DcastSpec *spec,
                     dcast_err_set_type(err, "hashable key", k);
                     dcast_err_push_dict_key(err, k);
                 }
+                Py_DECREF(k);
+                Py_DECREF(v);
                 Py_DECREF(pair);
                 Py_DECREF(iter);
                 Py_DECREF(tmp);
                 return NULL;
             }
+            Py_DECREF(k);
+            Py_DECREF(v);
             Py_DECREF(pair);
             idx++;
         }

@@ -464,6 +464,7 @@ def test_stdlib_subclass_targets(assert_aligned):
         (date(2026, 12, 4), Rule.DATE_TO_DATETIME, MyDatetime(2026, 12, 4, 0, 0)),
         (MyDate(2026, 12, 4), Rule.DATE_TO_DATETIME, MyDatetime(2026, 12, 4, 0, 0)),
         (0, Rule.TIMESTAMP_TO_DATETIME, MyDatetime(1970, 1, 1, 0, 0, tzinfo=timezone.utc)),
+        (-86400, Rule.TIMESTAMP_TO_DATETIME, MyDatetime(1969, 12, 31, 0, 0, tzinfo=timezone.utc)),
     ):
         res = cast(src, MyDatetime, rule)
         assert type(res) is MyDatetime

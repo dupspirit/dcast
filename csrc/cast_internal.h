@@ -8,6 +8,8 @@ extern PyObject *dcast_str_decimal_mod;
 extern PyObject *dcast_str_Decimal_cls;
 extern PyObject *dcast_str_uuid_mod;
 extern PyObject *dcast_str_UUID_cls;
+extern PyObject *dcast_str_datetime_mod;
+extern PyObject *dcast_str_datetime_cls;
 
 int dcast_is_stdlib_instance(PyObject *obj, PyObject *mod_key, PyObject *cls_key);
 int dcast_decimal_is_finite(PyObject *obj);

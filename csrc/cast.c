@@ -7,6 +7,8 @@ PyObject *dcast_str_decimal_mod = NULL;
 PyObject *dcast_str_Decimal_cls = NULL;
 PyObject *dcast_str_uuid_mod = NULL;
 PyObject *dcast_str_UUID_cls = NULL;
+PyObject *dcast_str_datetime_mod = NULL;
+PyObject *dcast_str_datetime_cls = NULL;
 
 int
 dcast_cast_init(void)
@@ -15,12 +17,17 @@ dcast_cast_init(void)
     dcast_str_Decimal_cls = PyUnicode_InternFromString("Decimal");
     dcast_str_uuid_mod = PyUnicode_InternFromString("uuid");
     dcast_str_UUID_cls = PyUnicode_InternFromString("UUID");
+    dcast_str_datetime_mod = PyUnicode_InternFromString("datetime");
+    dcast_str_datetime_cls = PyUnicode_InternFromString("datetime");
     if (dcast_str_decimal_mod == NULL || dcast_str_Decimal_cls == NULL ||
-        dcast_str_uuid_mod == NULL || dcast_str_UUID_cls == NULL) {
+        dcast_str_uuid_mod == NULL || dcast_str_UUID_cls == NULL ||
+        dcast_str_datetime_mod == NULL || dcast_str_datetime_cls == NULL) {
         Py_CLEAR(dcast_str_decimal_mod);
         Py_CLEAR(dcast_str_Decimal_cls);
         Py_CLEAR(dcast_str_uuid_mod);
         Py_CLEAR(dcast_str_UUID_cls);
+        Py_CLEAR(dcast_str_datetime_mod);
+        Py_CLEAR(dcast_str_datetime_cls);
         return -1;
     }
     return 0;

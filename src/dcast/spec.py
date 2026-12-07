@@ -180,7 +180,8 @@ def _compile_stdlib(typ: type) -> _core.Spec | None:
     mod = sys.modules.get("datetime")
     if mod is not None:
         if issubclass(typ, mod.datetime):
-            return _core.spec_stdlib(_core.SPEC_DATETIME, typ, mod.date, mod.timezone.utc)
+            epoch = mod.datetime(1970, 1, 1, tzinfo=mod.timezone.utc)
+            return _core.spec_stdlib(_core.SPEC_DATETIME, typ, mod.date, (epoch, mod.timedelta))
         if issubclass(typ, mod.date):
             return _core.spec_stdlib(_core.SPEC_DATE, typ, mod.datetime)
         if issubclass(typ, mod.time):

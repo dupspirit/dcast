@@ -8,6 +8,7 @@ PyObject *DcastMappingABC = NULL;
 
 static PyObject *g_spec_cache = NULL;
 static PyObject *g_spec_compiler = NULL;
+static PyObject *g_str_args = NULL;
 
 static int
 spec_traverse(PyObject *obj, visitproc visit, void *arg)
@@ -299,6 +300,11 @@ dcast_spec_init(PyObject *module)
 
     g_spec_cache = PyDict_New();
     if (g_spec_cache == NULL) {
+        return -1;
+    }
+
+    g_str_args = PyUnicode_InternFromString("__args__");
+    if (g_str_args == NULL) {
         return -1;
     }
 
@@ -893,8 +899,9 @@ dcast_py_spec_stdlib(PyObject *self, PyObject *args)
         PyErr_SetString(PyExc_TypeError, "stdlib typ must be a type");
         return NULL;
     }
-    if (kind == SPEC_DATETIME && (aux1 == NULL || aux2 == NULL)) {
-        PyErr_SetString(PyExc_TypeError, "datetime spec requires date_cls and utc");
+    if (kind == SPEC_DATETIME &&
+        (aux1 == NULL || aux2 == NULL || !PyTuple_Check(aux2) || PyTuple_Size(aux2) != 2)) {
+        PyErr_SetString(PyExc_TypeError, "datetime spec requires date_cls and (epoch, timedelta_cls)");
         return NULL;
     }
     if (kind == SPEC_DATE && aux1 == NULL) {
@@ -919,6 +926,63 @@ dcast_py_spec_stdlib(PyObject *self, PyObject *args)
     return (PyObject *)spec;
 }
 
+/* Preserve declared __args__ order in cache keys because Union/UnionType
+ * equality and hashing ignore branch order (e.g. int | float == float | int). */
+static PyObject *
+make_cache_key(PyObject *typ)
+{
+    if (PyType_Check(typ) || typ == Py_None) {
+        Py_INCREF(typ);
+        return typ;
+    }
+
+    if (Py_EnterRecursiveCall(" while resolving type")) {
+        return NULL;
+    }
+
+    PyObject *args = PyObject_GetAttr(typ, g_str_args);
+    if (args == NULL) {
+        Py_LeaveRecursiveCall();
+        if (PyErr_ExceptionMatches(PyExc_AttributeError)) {
+            PyErr_Clear();
+            Py_INCREF(typ);
+            return typ;
+        }
+        return NULL;
+    }
+
+    if (!PyTuple_Check(args) || PyTuple_Size(args) == 0) {
+        Py_DECREF(args);
+        Py_LeaveRecursiveCall();
+        Py_INCREF(typ);
+        return typ;
+    }
+
+    Py_ssize_t n = PyTuple_Size(args);
+    PyObject *key = PyTuple_New(n + 1);
+    if (key == NULL) {
+        Py_DECREF(args);
+        Py_LeaveRecursiveCall();
+        return NULL;
+    }
+    Py_INCREF(typ);
+    PyTuple_SetItem(key, 0, typ);
+    for (Py_ssize_t i = 0; i < n; i++) {
+        PyObject *arg = PyTuple_GetItem(args, i);
+        PyObject *arg_key = make_cache_key(arg);
+        if (arg_key == NULL) {
+            Py_DECREF(key);
+            Py_DECREF(args);
+            Py_LeaveRecursiveCall();
+            return NULL;
+        }
+        PyTuple_SetItem(key, i + 1, arg_key);
+    }
+    Py_DECREF(args);
+    Py_LeaveRecursiveCall();
+    return key;
+}
+
 DcastSpec *
 dcast_resolve_spec(PyObject *typ)
 {
@@ -927,9 +991,15 @@ dcast_resolve_spec(PyObject *typ)
         return (DcastSpec *)typ;
     }
 
+    PyObject *cache_key = make_cache_key(typ);
+    if (cache_key == NULL) {
+        return NULL;
+    }
+
     int hashable = 1;
-    PyObject *cached = PyDict_GetItemWithError(g_spec_cache, typ);
+    PyObject *cached = PyDict_GetItemWithError(g_spec_cache, cache_key);
     if (cached != NULL) {
+        Py_DECREF(cache_key);
         Py_INCREF(cached);
         return (DcastSpec *)cached;
     }
@@ -938,21 +1008,25 @@ dcast_resolve_spec(PyObject *typ)
             PyErr_Clear();
             hashable = 0;
         } else {
+            Py_DECREF(cache_key);
             return NULL;
         }
     }
 
     if (g_spec_compiler == NULL) {
+        Py_DECREF(cache_key);
         PyErr_SetString(PyExc_RuntimeError, "dcast spec compiler not initialized");
         return NULL;
     }
 
     PyObject *compiled = PyObject_CallFunctionObjArgs(g_spec_compiler, typ, NULL);
     if (compiled == NULL) {
+        Py_DECREF(cache_key);
         return NULL;
     }
     if (!is_spec_object(compiled)) {
         Py_DECREF(compiled);
+        Py_DECREF(cache_key);
         PyErr_SetString(PyExc_TypeError, "spec compiler must return a Spec");
         return NULL;
     }
@@ -961,10 +1035,12 @@ dcast_resolve_spec(PyObject *typ)
         if (PyDict_Size(g_spec_cache) >= DCAST_SPEC_CACHE_MAX) {
             PyDict_Clear(g_spec_cache);
         }
-        if (PyDict_SetItem(g_spec_cache, typ, compiled) < 0) {
+        if (PyDict_SetItem(g_spec_cache, cache_key, compiled) < 0) {
             Py_DECREF(compiled);
+            Py_DECREF(cache_key);
             return NULL;
         }
     }
+    Py_DECREF(cache_key);
     return (DcastSpec *)compiled;
 }

@@ -104,7 +104,7 @@ typedef struct DcastSpec {
         struct {
             PyObject *cls;
             PyObject *aux1;  /* date_cls for SPEC_DATETIME; datetime_cls for SPEC_DATE */
-            PyObject *aux2;  /* timezone.utc for SPEC_DATETIME */
+            PyObject *aux2;  /* (utc_epoch, timedelta_cls) for SPEC_DATETIME */
         } stdlib;
     } data;
 } DcastSpec;
