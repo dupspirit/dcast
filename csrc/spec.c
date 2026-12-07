@@ -1,5 +1,7 @@
 #include "spec.h"
 
+#define DCAST_SPEC_CACHE_MAX 4096
+
 PyObject *DcastSpec_Type = NULL;
 PyObject *DcastValidationError = NULL;
 PyObject *DcastMappingABC = NULL;
@@ -7,83 +9,78 @@ PyObject *DcastMappingABC = NULL;
 static PyObject *g_spec_cache = NULL;
 static PyObject *g_spec_compiler = NULL;
 
-static void
-spec_dealloc(PyObject *obj)
+static int
+spec_traverse(PyObject *obj, visitproc visit, void *arg)
 {
     DcastSpec *self = (DcastSpec *)obj;
+    Py_VISIT(Py_TYPE(obj));
     switch (self->kind) {
         case SPEC_LIST:
-            Py_XDECREF(self->data.list.item);
+            Py_VISIT(self->data.list.item);
             break;
         case SPEC_TUPLE_VAR:
-            Py_XDECREF(self->data.tuple_var.item);
+            Py_VISIT(self->data.tuple_var.item);
             break;
         case SPEC_TUPLE_FIXED:
             if (self->data.tuple_fixed.items != NULL) {
                 for (Py_ssize_t i = 0; i < self->data.tuple_fixed.count; i++) {
-                    Py_XDECREF(self->data.tuple_fixed.items[i]);
+                    Py_VISIT(self->data.tuple_fixed.items[i]);
                 }
-                PyMem_Free(self->data.tuple_fixed.items);
             }
             break;
         case SPEC_SET:
-            Py_XDECREF(self->data.set.item);
+            Py_VISIT(self->data.set.item);
             break;
         case SPEC_FROZENSET:
-            Py_XDECREF(self->data.frozenset.item);
+            Py_VISIT(self->data.frozenset.item);
             break;
         case SPEC_DICT:
-            Py_XDECREF(self->data.dict.key);
-            Py_XDECREF(self->data.dict.value);
+            Py_VISIT(self->data.dict.key);
+            Py_VISIT(self->data.dict.value);
             break;
         case SPEC_UNION:
             if (self->data.union_.items != NULL) {
                 for (Py_ssize_t i = 0; i < self->data.union_.count; i++) {
-                    Py_XDECREF(self->data.union_.items[i]);
+                    Py_VISIT(self->data.union_.items[i]);
                 }
-                PyMem_Free(self->data.union_.items);
             }
             break;
         case SPEC_DATACLASS:
-            Py_XDECREF(self->data.dataclass.cls);
+            Py_VISIT(self->data.dataclass.cls);
             if (self->data.dataclass.fields != NULL) {
                 for (Py_ssize_t i = 0; i < self->data.dataclass.count; i++) {
-                    Py_XDECREF(self->data.dataclass.fields[i].name);
-                    Py_XDECREF(self->data.dataclass.fields[i].spec);
+                    Py_VISIT(self->data.dataclass.fields[i].name);
+                    Py_VISIT(self->data.dataclass.fields[i].spec);
                 }
-                PyMem_Free(self->data.dataclass.fields);
             }
             break;
         case SPEC_LITERAL:
             if (self->data.literal.values != NULL) {
                 for (Py_ssize_t i = 0; i < self->data.literal.count; i++) {
-                    Py_XDECREF(self->data.literal.values[i]);
+                    Py_VISIT(self->data.literal.values[i]);
                 }
-                PyMem_Free(self->data.literal.values);
             }
             break;
         case SPEC_ENUM:
-            Py_XDECREF(self->data.enum_.cls);
-            Py_XDECREF(self->data.enum_.value_spec);
+            Py_VISIT(self->data.enum_.cls);
+            Py_VISIT(self->data.enum_.value_spec);
             break;
         case SPEC_TYPEDDICT:
-            Py_XDECREF(self->data.typeddict.cls);
+            Py_VISIT(self->data.typeddict.cls);
             if (self->data.typeddict.fields != NULL) {
                 for (Py_ssize_t i = 0; i < self->data.typeddict.count; i++) {
-                    Py_XDECREF(self->data.typeddict.fields[i].name);
-                    Py_XDECREF(self->data.typeddict.fields[i].spec);
+                    Py_VISIT(self->data.typeddict.fields[i].name);
+                    Py_VISIT(self->data.typeddict.fields[i].spec);
                 }
-                PyMem_Free(self->data.typeddict.fields);
             }
             break;
         case SPEC_NAMEDTUPLE:
-            Py_XDECREF(self->data.namedtuple.cls);
+            Py_VISIT(self->data.namedtuple.cls);
             if (self->data.namedtuple.fields != NULL) {
                 for (Py_ssize_t i = 0; i < self->data.namedtuple.count; i++) {
-                    Py_XDECREF(self->data.namedtuple.fields[i].name);
-                    Py_XDECREF(self->data.namedtuple.fields[i].spec);
+                    Py_VISIT(self->data.namedtuple.fields[i].name);
+                    Py_VISIT(self->data.namedtuple.fields[i].spec);
                 }
-                PyMem_Free(self->data.namedtuple.fields);
             }
             break;
         case SPEC_DECIMAL:
@@ -93,9 +90,143 @@ spec_dealloc(PyObject *obj)
         case SPEC_DATE:
         case SPEC_TIME:
         case SPEC_TIMEDELTA:
-            Py_XDECREF(self->data.stdlib.cls);
-            Py_XDECREF(self->data.stdlib.aux1);
-            Py_XDECREF(self->data.stdlib.aux2);
+            Py_VISIT(self->data.stdlib.cls);
+            Py_VISIT(self->data.stdlib.aux1);
+            Py_VISIT(self->data.stdlib.aux2);
+            break;
+        default:
+            break;
+    }
+    return 0;
+}
+
+static int
+spec_clear(PyObject *obj)
+{
+    DcastSpec *self = (DcastSpec *)obj;
+    switch (self->kind) {
+        case SPEC_LIST:
+            Py_CLEAR(self->data.list.item);
+            break;
+        case SPEC_TUPLE_VAR:
+            Py_CLEAR(self->data.tuple_var.item);
+            break;
+        case SPEC_TUPLE_FIXED:
+            if (self->data.tuple_fixed.items != NULL) {
+                for (Py_ssize_t i = 0; i < self->data.tuple_fixed.count; i++) {
+                    Py_CLEAR(self->data.tuple_fixed.items[i]);
+                }
+            }
+            break;
+        case SPEC_SET:
+            Py_CLEAR(self->data.set.item);
+            break;
+        case SPEC_FROZENSET:
+            Py_CLEAR(self->data.frozenset.item);
+            break;
+        case SPEC_DICT:
+            Py_CLEAR(self->data.dict.key);
+            Py_CLEAR(self->data.dict.value);
+            break;
+        case SPEC_UNION:
+            if (self->data.union_.items != NULL) {
+                for (Py_ssize_t i = 0; i < self->data.union_.count; i++) {
+                    Py_CLEAR(self->data.union_.items[i]);
+                }
+            }
+            break;
+        case SPEC_DATACLASS:
+            Py_CLEAR(self->data.dataclass.cls);
+            if (self->data.dataclass.fields != NULL) {
+                for (Py_ssize_t i = 0; i < self->data.dataclass.count; i++) {
+                    Py_CLEAR(self->data.dataclass.fields[i].name);
+                    Py_CLEAR(self->data.dataclass.fields[i].spec);
+                }
+            }
+            break;
+        case SPEC_LITERAL:
+            if (self->data.literal.values != NULL) {
+                for (Py_ssize_t i = 0; i < self->data.literal.count; i++) {
+                    Py_CLEAR(self->data.literal.values[i]);
+                }
+            }
+            break;
+        case SPEC_ENUM:
+            Py_CLEAR(self->data.enum_.cls);
+            Py_CLEAR(self->data.enum_.value_spec);
+            break;
+        case SPEC_TYPEDDICT:
+            Py_CLEAR(self->data.typeddict.cls);
+            if (self->data.typeddict.fields != NULL) {
+                for (Py_ssize_t i = 0; i < self->data.typeddict.count; i++) {
+                    Py_CLEAR(self->data.typeddict.fields[i].name);
+                    Py_CLEAR(self->data.typeddict.fields[i].spec);
+                }
+            }
+            break;
+        case SPEC_NAMEDTUPLE:
+            Py_CLEAR(self->data.namedtuple.cls);
+            if (self->data.namedtuple.fields != NULL) {
+                for (Py_ssize_t i = 0; i < self->data.namedtuple.count; i++) {
+                    Py_CLEAR(self->data.namedtuple.fields[i].name);
+                    Py_CLEAR(self->data.namedtuple.fields[i].spec);
+                }
+            }
+            break;
+        case SPEC_DECIMAL:
+        case SPEC_UUID:
+        case SPEC_PATH:
+        case SPEC_DATETIME:
+        case SPEC_DATE:
+        case SPEC_TIME:
+        case SPEC_TIMEDELTA:
+            Py_CLEAR(self->data.stdlib.cls);
+            Py_CLEAR(self->data.stdlib.aux1);
+            Py_CLEAR(self->data.stdlib.aux2);
+            break;
+        default:
+            break;
+    }
+    return 0;
+}
+
+static void
+spec_dealloc(PyObject *obj)
+{
+    DcastSpec *self = (DcastSpec *)obj;
+    PyObject_GC_UnTrack(obj);
+    spec_clear(obj);
+
+    switch (self->kind) {
+        case SPEC_TUPLE_FIXED:
+            PyMem_Free(self->data.tuple_fixed.items);
+            self->data.tuple_fixed.items = NULL;
+            self->data.tuple_fixed.count = 0;
+            break;
+        case SPEC_UNION:
+            PyMem_Free(self->data.union_.items);
+            self->data.union_.items = NULL;
+            self->data.union_.count = 0;
+            break;
+        case SPEC_DATACLASS:
+            PyMem_Free(self->data.dataclass.fields);
+            self->data.dataclass.fields = NULL;
+            self->data.dataclass.count = 0;
+            break;
+        case SPEC_LITERAL:
+            PyMem_Free(self->data.literal.values);
+            self->data.literal.values = NULL;
+            self->data.literal.count = 0;
+            break;
+        case SPEC_TYPEDDICT:
+            PyMem_Free(self->data.typeddict.fields);
+            self->data.typeddict.fields = NULL;
+            self->data.typeddict.count = 0;
+            break;
+        case SPEC_NAMEDTUPLE:
+            PyMem_Free(self->data.namedtuple.fields);
+            self->data.namedtuple.fields = NULL;
+            self->data.namedtuple.count = 0;
             break;
         default:
             break;
@@ -109,6 +240,8 @@ spec_dealloc(PyObject *obj)
 
 static PyType_Slot spec_type_slots[] = {
     {Py_tp_dealloc, spec_dealloc},
+    {Py_tp_traverse, spec_traverse},
+    {Py_tp_clear, spec_clear},
     {0, NULL},
 };
 
@@ -116,7 +249,7 @@ static PyType_Spec spec_type_spec = {
     .name = "dcast._core.Spec",
     .basicsize = sizeof(DcastSpec),
     .itemsize = 0,
-    .flags = Py_TPFLAGS_DEFAULT,
+    .flags = Py_TPFLAGS_DEFAULT | Py_TPFLAGS_HAVE_GC,
     .slots = spec_type_slots,
 };
 
@@ -825,6 +958,9 @@ dcast_resolve_spec(PyObject *typ)
     }
 
     if (hashable) {
+        if (PyDict_Size(g_spec_cache) >= DCAST_SPEC_CACHE_MAX) {
+            PyDict_Clear(g_spec_cache);
+        }
         if (PyDict_SetItem(g_spec_cache, typ, compiled) < 0) {
             Py_DECREF(compiled);
             return NULL;

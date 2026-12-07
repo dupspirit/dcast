@@ -14,7 +14,9 @@ dcast_is_bool(PyObject *obj)
     return obj == Py_True || obj == Py_False;
 }
 
-PyObject *dcast_call_dataclass(PyObject *cls, PyObject *kwargs);
+PyObject *dcast_call_kwargs(PyObject *cls, PyObject *kwargs);
+
+int dcast_cast_init(void);
 
 /* Returns a new reference on success, or NULL on failure.
  * On validation failure, records into err (if non-NULL) with no Python

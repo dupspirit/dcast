@@ -95,7 +95,7 @@ Cast `obj` to `typ` using the specified coercion rules, constructing containers 
 - `default` (`T | None`, optional, keyword-only): Fallback object to return instead of raising `ValidationError` when casting fails. Must be `None` or strictly match `typ` (`Rule.NONE`); validated eagerly on every call.
 
 **Returns**
-- `T` (or `T | None` when `default=None`): The validated or coerced instance of `typ`.
+- `T` (or `T | None` when `default=None`): The validated or coerced instance of `typ`. `cast` uses **copy-on-change across all rules**: if `obj` already matches `typ` and no inner element, key, or field changes, `obj` is returned unchanged; a new container or record is allocated only when the type or an inner value changes (or when extra keys are dropped under `Rule.IGNORE_EXTRA_KEYS`).
 
 **Raises**
 - `dcast.ValidationError`: If `obj` cannot be cast to `typ` and `default` is not provided.

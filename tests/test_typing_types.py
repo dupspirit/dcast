@@ -180,6 +180,17 @@ def test_enum():
     assert cast("A", Overlap, Rule.VALUE_TO_ENUM | Rule.NAME_TO_ENUM) is Overlap.B
     assert cast("RED", Color, Rule.EXTENDED) is Color.RED
 
+    # Non-compilable mixin before value base should still detect int mixin
+    class TagMixin:
+        pass
+
+    class TaggedIntEnum(TagMixin, int, Enum):
+        ONE = 1
+        TWO = 2
+
+    assert cast("1", TaggedIntEnum, Rule.VALUE_TO_ENUM | Rule.STR_TO_INT) is TaggedIntEnum.ONE
+    _assert_aligned("1", TaggedIntEnum, Rule.VALUE_TO_ENUM | Rule.STR_TO_INT, True)
+
     # default= validation
     assert cast("nope", Color, default=Color.BLUE) is Color.BLUE
     with pytest.raises(TypeError):
@@ -244,6 +255,38 @@ def test_typeddict_required_not_required():
         "age": 40,
     }
     _assert_aligned({"name": "Alice", "nick": 123}, PartialTD, Rule.NONE, False)
+
+
+def test_typeddict_typing_extensions_fallback(monkeypatch):
+    import types as _types
+    from typing import Generic, TypeVar
+
+    T = TypeVar("T")
+
+    class FakeRequired(Generic[T]):
+        pass
+
+    class FakeNotRequired(Generic[T]):
+        pass
+
+    class FakeTD(dict):
+        __annotations__ = {
+            "req": FakeRequired[int],
+            "opt": FakeNotRequired[str],
+        }
+        __required_keys__ = frozenset({"req"})
+        __optional_keys__ = frozenset({"opt"})
+
+    fake_te = _types.ModuleType("typing_extensions")
+    fake_te.Required = FakeRequired  # type: ignore[attr-defined]
+    fake_te.NotRequired = FakeNotRequired  # type: ignore[attr-defined]
+    fake_te.is_typeddict = lambda tp: tp is FakeTD  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "typing_extensions", fake_te)
+
+    assert cast({"req": "7"}, FakeTD) == {"req": 7}
+    assert cast({"req": "7", "opt": "ok"}, FakeTD) == {"req": 7, "opt": "ok"}
+    _assert_aligned({}, FakeTD, Rule.BASIC, False)
+    _assert_aligned({"req": 7, "opt": 123}, FakeTD, Rule.NONE, False)
 
 
 def test_namedtuple():

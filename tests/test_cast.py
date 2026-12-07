@@ -66,6 +66,9 @@ def test_primitives_basic():
     assert dcast.cast(0, bool) is False
     assert dcast.cast(" True ", bool) is True
     assert dcast.cast("false", bool) is False
+    assert dcast.cast("\u00a0true\u3000", bool) is True
+    assert dcast.cast("\vfalse\f", bool) is False
+    assert dcast.validate("\u20031\u00a0", bool, Rule.STR_TO_BOOL) is True
     with pytest.raises(dcast.ValidationError):
         dcast.cast(2, bool)
 
@@ -147,7 +150,10 @@ def test_containers_and_unions():
     raw = [1, 2, 3]
     out = dcast.cast(raw, list[int])
     assert out == [1, 2, 3]
-    assert out is not raw
+    assert out is raw
+
+    coerced = dcast.cast([1, "2", 3], list[int])
+    assert coerced == [1, 2, 3]
 
     assert dcast.cast(("1", "2"), list[int]) == [1, 2]
     assert dcast.cast({b"1": ["10", None]}, dict[str, list[Optional[int]]]) == {
@@ -425,3 +431,125 @@ def test_error_messages_and_paths():
         dcast.cast(nested, Node)
     expected_path = ".".join(["children[0]"] * 20) + ".value"
     assert str(exc_info.value) == f"At {expected_path}: Expected int, got str ('bad')"
+
+
+def test_copy_on_change_across_rules():
+    from typing import TypedDict
+
+    class TD(TypedDict):
+        a: int
+        b: list[str]
+
+    @dataclass
+    class Box:
+        items: list[int]
+        meta: dict[str, int]
+        init_count: int = field(default=0, init=False)
+
+        def __post_init__(self) -> None:
+            self.init_count += 1
+
+    for rules in (Rule.NONE, Rule.BASIC):
+        lst = [1, 2, 3]
+        assert dcast.cast(lst, list[int], rules) is lst
+        assert dcast.cast(lst, list, rules) is lst
+
+        tup = (1, 2)
+        assert dcast.cast(tup, tuple[int, ...], rules) is tup
+        assert dcast.cast(tup, tuple[int, int], rules) is tup
+        assert dcast.cast((), tuple[()], rules) is ()
+
+        s = {1, 2}
+        assert dcast.cast(s, set[int], rules) is s
+        fs = frozenset({1, 2})
+        assert dcast.cast(fs, frozenset[int], rules) is fs
+
+        d = {"a": 1, "b": 2}
+        assert dcast.cast(d, dict[str, int], rules) is d
+        assert dcast.cast(d, dict, rules) is d
+
+        td = {"a": 1, "b": ["x"]}
+        assert dcast.cast(td, TD, rules) is td
+
+        box = Box([1, 2], {"k": 3})
+        out_box = dcast.cast(box, Box, rules)
+        assert out_box is box
+        assert box.init_count == 1
+
+        # Union exact pass preserves identity
+        assert dcast.cast(lst, list[str] | list[int], rules) is lst
+
+    # Coercion allocates a new container / record
+    raw_list = [1, "2"]
+    cast_list = dcast.cast(raw_list, list[int], Rule.BASIC)
+    assert cast_list == [1, 2] and cast_list is not raw_list
+
+    raw_dict = {"a": "1"}
+    cast_dict = dcast.cast(raw_dict, dict[str, int], Rule.BASIC)
+    assert cast_dict == {"a": 1} and cast_dict is not raw_dict
+
+    # TypedDict with IGNORE_EXTRA_KEYS must return a new dict when extra keys are dropped
+    raw_td = {"a": 1, "b": ["x"], "extra": 99}
+    cast_td = dcast.cast(raw_td, TD, Rule.BASIC | Rule.IGNORE_EXTRA_KEYS)
+    assert cast_td == {"a": 1, "b": ["x"]}
+    assert cast_td is not raw_td
+
+
+def test_concurrent_recursive_spec_compilation():
+    from concurrent.futures import ThreadPoolExecutor
+
+    @dataclass
+    class RecNode:
+        value: int
+        next: Optional["RecNode"] = None
+
+    # Expose RecNode in module globals for get_type_hints resolution on Python 3.10+
+    globals()["RecNode"] = RecNode
+    try:
+        def worker(i: int) -> RecNode:
+            return dcast.cast({"value": str(i), "next": {"value": str(i + 1)}}, RecNode)
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results = list(pool.map(worker, range(32)))
+
+        for i, res in enumerate(results):
+            assert res == RecNode(i, RecNode(i + 1))
+    finally:
+        globals().pop("RecNode", None)
+
+
+def test_recursive_spec_gc_collectible():
+    import gc
+    import weakref
+    from dcast.spec import compile_spec
+
+    @dataclass
+    class LocalNode:
+        value: int
+        child: Optional["LocalNode"] = None
+
+    globals()["LocalNode"] = LocalNode
+    try:
+        spec = compile_spec(LocalNode)
+        ref = weakref.ref(LocalNode)
+        del spec, LocalNode
+    finally:
+        globals().pop("LocalNode", None)
+
+    gc.collect()
+    assert ref() is None
+
+
+def test_container_mutation_during_cast_is_safe():
+    # Mutating the input list while casting an element must not crash (borrowed-ref safety).
+    raw: list = []
+
+    class Mutator:
+        def __bool__(self) -> bool:
+            raw.clear()
+            return True
+
+    raw.extend([Mutator(), 1])
+    with pytest.raises(IndexError):
+        dcast.cast(raw, list[bool], Rule.ANY_TO_BOOL)
+

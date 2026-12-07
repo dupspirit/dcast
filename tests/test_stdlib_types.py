@@ -290,6 +290,26 @@ def test_datetime_to_time_and_str_to_timedelta():
         cast(dt, time, Rule.NONE)
     assert Caster(Rule.DATETIME_TO_TIME).validate(dt, time) is True
 
+    # Subclass targets for DATETIME_TO_DATE / DATETIME_TO_TIME return instances of the subclass
+    class MyDate(date):
+        pass
+
+    class MyTime(time):
+        pass
+
+    sub_d = cast(dt, MyDate, Rule.DATETIME_TO_DATE)
+    assert type(sub_d) is MyDate
+    assert sub_d == MyDate(2025, 5, 1)
+    assert Caster(Rule.DATETIME_TO_DATE).validate(dt, MyDate) is True
+
+    dt_fold = datetime(2025, 11, 2, 1, 30, 15, 123456, fold=1, tzinfo=timezone.utc)
+    sub_t = cast(dt_fold, MyTime, Rule.DATETIME_TO_TIME)
+    assert type(sub_t) is MyTime
+    assert sub_t == MyTime(1, 30, 15, 123456, fold=1)
+    assert sub_t.fold == 1
+    assert sub_t.tzinfo is None
+    assert Caster(Rule.DATETIME_TO_TIME).validate(dt_fold, MyTime) is True
+
     # STR_TO_TIMEDELTA: ISO-8601 durations + numeric seconds strings
     assert cast("PT1H30M", timedelta, Rule.STR_TO_TIMEDELTA) == timedelta(
         hours=1, minutes=30

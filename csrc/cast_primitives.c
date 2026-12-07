@@ -1,0 +1,454 @@
+#include "cast_internal.h"
+
+#include <math.h>
+
+PyObject *
+dcast_cast_bool(PyObject *obj, DcastRules rules, DcastError *err)
+{
+    if (dcast_is_bool(obj)) {
+        Py_INCREF(obj);
+        return obj;
+    }
+    if (dcast_rules_any(rules, DCAST_R_INT_TO_BOOL) && PyLong_Check(obj)) {
+        int overflow = 0;
+        long v = PyLong_AsLongAndOverflow(obj, &overflow);
+        if (v == -1 && PyErr_Occurred()) {
+            return NULL;
+        }
+        if (!overflow && (v == 0 || v == 1)) {
+            return PyBool_FromLong(v);
+        }
+    }
+    if (dcast_rules_any(rules, DCAST_R_STR_TO_BOOL) && PyUnicode_Check(obj)) {
+        Py_ssize_t len = 0;
+        const char *s = PyUnicode_AsUTF8AndSize(obj, &len);
+        if (s == NULL) {
+            return NULL;
+        }
+        PyObject *stripped = NULL;
+        while (len > 0 && (*s == ' ' || *s == '\t' || *s == '\n' ||
+                           *s == '\r' || *s == '\v' || *s == '\f')) {
+            s++;
+            len--;
+        }
+        while (len > 0 && (s[len - 1] == ' ' || s[len - 1] == '\t' ||
+                           s[len - 1] == '\n' || s[len - 1] == '\r' ||
+                           s[len - 1] == '\v' || s[len - 1] == '\f')) {
+            len--;
+        }
+        /* Fall back to str.strip() for non-ASCII / control Unicode whitespace. */
+        if (len > 0 && (((unsigned char)s[0] >= 0x80 || (unsigned char)s[0] < 0x20) ||
+                        ((unsigned char)s[len - 1] >= 0x80 || (unsigned char)s[len - 1] < 0x20))) {
+            stripped = PyObject_CallMethod(obj, "strip", NULL);
+            if (stripped == NULL) {
+                return NULL;
+            }
+            s = PyUnicode_AsUTF8AndSize(stripped, &len);
+            if (s == NULL) {
+                Py_DECREF(stripped);
+                return NULL;
+            }
+        }
+        int matched = -1;
+        if ((len == 1 && s[0] == '1') ||
+            (len == 4 &&
+             (s[0] == 't' || s[0] == 'T') &&
+             (s[1] == 'r' || s[1] == 'R') &&
+             (s[2] == 'u' || s[2] == 'U') &&
+             (s[3] == 'e' || s[3] == 'E'))) {
+            matched = 1;
+        } else if ((len == 1 && s[0] == '0') ||
+                   (len == 5 &&
+                    (s[0] == 'f' || s[0] == 'F') &&
+                    (s[1] == 'a' || s[1] == 'A') &&
+                    (s[2] == 'l' || s[2] == 'L') &&
+                    (s[3] == 's' || s[3] == 'S') &&
+                    (s[4] == 'e' || s[4] == 'E'))) {
+            matched = 0;
+        }
+        Py_XDECREF(stripped);
+        if (matched >= 0) {
+            return PyBool_FromLong(matched);
+        }
+    }
+    if (dcast_rules_any(rules, DCAST_R_ANY_TO_BOOL)) {
+        int truth = PyObject_IsTrue(obj);
+        if (truth < 0) {
+            return NULL;
+        }
+        return PyBool_FromLong(truth);
+    }
+    dcast_err_set_type(err, "bool", obj);
+    return NULL;
+}
+
+PyObject *
+dcast_cast_int(PyObject *obj, DcastRules rules, DcastError *err)
+{
+    if (PyLong_Check(obj)) {
+        if (!dcast_is_bool(obj)) {
+            Py_INCREF(obj);
+            return obj;
+        }
+        if (dcast_rules_any(rules, DCAST_R_BOOL_TO_INT)) {
+            return PyLong_FromLong(obj == Py_True ? 1 : 0);
+        }
+        dcast_err_set_type(err, "int", obj);
+        return NULL;
+    }
+    if (PyFloat_Check(obj) &&
+        dcast_rules_any(rules, dcast_rules_or(DCAST_R_FLOAT_TO_INT_EXACT,
+                                              DCAST_R_FLOAT_TO_INT_TRUNC))) {
+        double d = PyFloat_AsDouble(obj);
+        if (d == -1.0 && PyErr_Occurred()) {
+            return NULL;
+        }
+        if (isfinite(d) &&
+            (dcast_rules_any(rules, DCAST_R_FLOAT_TO_INT_TRUNC) || trunc(d) == d)) {
+            return PyNumber_Long(obj);
+        }
+        dcast_err_set_type(err, "int", obj);
+        return NULL;
+    }
+    if (dcast_rules_any(rules, DCAST_R_STR_TO_INT) && PyUnicode_Check(obj)) {
+        PyObject *parsed = PyNumber_Long(obj);
+        if (parsed != NULL) {
+            return parsed;
+        }
+        if (PyErr_ExceptionMatches(PyExc_ValueError)) {
+            PyErr_Clear();
+            dcast_err_set_type(err, "int", obj);
+            return NULL;
+        }
+        return NULL;
+    }
+    if (dcast_rules_any(rules, dcast_rules_or(DCAST_R_DECIMAL_TO_INT_EXACT,
+                                              DCAST_R_DECIMAL_TO_INT_TRUNC))) {
+        int is_dec = dcast_is_stdlib_instance(obj, dcast_str_decimal_mod, dcast_str_Decimal_cls);
+        if (is_dec < 0) {
+            return NULL;
+        }
+        if (is_dec) {
+            int fin = dcast_decimal_is_finite(obj);
+            if (fin < 0) {
+                return NULL;
+            }
+            if (!fin) {
+                dcast_err_set_type(err, "int", obj);
+                return NULL;
+            }
+            PyObject *iv = PyNumber_Long(obj);
+            if (iv == NULL) {
+                return NULL;
+            }
+            if (dcast_rules_any(rules, DCAST_R_DECIMAL_TO_INT_TRUNC)) {
+                return iv;
+            }
+            int eq = PyObject_RichCompareBool(obj, iv, Py_EQ);
+            if (eq == 1) {
+                return iv;
+            }
+            Py_DECREF(iv);
+            if (eq < 0) {
+                return NULL;
+            }
+            dcast_err_set_type(err, "int", obj);
+            return NULL;
+        }
+    }
+    dcast_err_set_type(err, "int", obj);
+    return NULL;
+}
+
+PyObject *
+dcast_cast_float(PyObject *obj, DcastRules rules, DcastError *err)
+{
+    if (PyFloat_Check(obj)) {
+        Py_INCREF(obj);
+        return obj;
+    }
+    if (dcast_is_bool(obj)) {
+        if (dcast_rules_any(rules, DCAST_R_BOOL_TO_FLOAT)) {
+            return PyFloat_FromDouble(obj == Py_True ? 1.0 : 0.0);
+        }
+        dcast_err_set_type(err, "float", obj);
+        return NULL;
+    }
+    if (dcast_rules_any(rules, DCAST_R_INT_TO_FLOAT) && PyLong_Check(obj)) {
+        PyObject *converted = PyNumber_Float(obj);
+        if (converted != NULL) {
+            return converted;
+        }
+        if (PyErr_ExceptionMatches(PyExc_OverflowError)) {
+            PyErr_Clear();
+            dcast_err_set_type(err, "float", obj);
+            return NULL;
+        }
+        return NULL;
+    }
+    if (dcast_rules_any(rules, DCAST_R_STR_TO_FLOAT) && PyUnicode_Check(obj)) {
+        PyObject *parsed = PyFloat_FromString(obj);
+        if (parsed != NULL) {
+            return parsed;
+        }
+        if (PyErr_ExceptionMatches(PyExc_ValueError)) {
+            PyErr_Clear();
+            dcast_err_set_type(err, "float", obj);
+            return NULL;
+        }
+        return NULL;
+    }
+    if (dcast_rules_any(rules, DCAST_R_DECIMAL_TO_FLOAT)) {
+        int is_dec = dcast_is_stdlib_instance(obj, dcast_str_decimal_mod, dcast_str_Decimal_cls);
+        if (is_dec < 0) {
+            return NULL;
+        }
+        if (is_dec) {
+            PyObject *converted = dcast_decimal_to_finite_float(obj);
+            if (converted != NULL) {
+                return converted;
+            }
+            if (!PyErr_Occurred()) {
+                dcast_err_set_type(err, "float", obj);
+            }
+            return NULL;
+        }
+    }
+    dcast_err_set_type(err, "float", obj);
+    return NULL;
+}
+
+PyObject *
+dcast_cast_complex(PyObject *obj, DcastRules rules, DcastError *err)
+{
+    if (PyComplex_Check(obj)) {
+        Py_INCREF(obj);
+        return obj;
+    }
+    if (dcast_is_bool(obj)) {
+        if (dcast_rules_any(rules, DCAST_R_BOOL_TO_COMPLEX)) {
+            return PyComplex_FromDoubles(obj == Py_True ? 1.0 : 0.0, 0.0);
+        }
+        dcast_err_set_type(err, "complex", obj);
+        return NULL;
+    }
+    if (dcast_rules_any(rules, DCAST_R_STR_TO_COMPLEX) && PyUnicode_Check(obj)) {
+        PyObject *parsed = PyObject_CallFunctionObjArgs(
+            (PyObject *)&PyComplex_Type, obj, NULL
+        );
+        if (parsed != NULL) {
+            return parsed;
+        }
+        if (PyErr_ExceptionMatches(PyExc_ValueError)) {
+            PyErr_Clear();
+            dcast_err_set_type(err, "complex", obj);
+            return NULL;
+        }
+        return NULL;
+    }
+    if (dcast_rules_any(rules, DCAST_R_NUMERIC_TO_COMPLEX)) {
+        if (PyFloat_Check(obj)) {
+            double d = PyFloat_AsDouble(obj);
+            if (d == -1.0 && PyErr_Occurred()) {
+                return NULL;
+            }
+            return PyComplex_FromDoubles(d, 0.0);
+        }
+        if (PyLong_Check(obj)) {
+            PyObject *converted = PyNumber_Float(obj);
+            if (converted == NULL) {
+                if (PyErr_ExceptionMatches(PyExc_OverflowError)) {
+                    PyErr_Clear();
+                    dcast_err_set_type(err, "complex", obj);
+                }
+                return NULL;
+            }
+            double d = PyFloat_AsDouble(converted);
+            Py_DECREF(converted);
+            if (d == -1.0 && PyErr_Occurred()) {
+                return NULL;
+            }
+            return PyComplex_FromDoubles(d, 0.0);
+        }
+        int is_dec = dcast_is_stdlib_instance(obj, dcast_str_decimal_mod, dcast_str_Decimal_cls);
+        if (is_dec < 0) {
+            return NULL;
+        }
+        if (is_dec) {
+            PyObject *converted = dcast_decimal_to_finite_float(obj);
+            if (converted == NULL) {
+                if (!PyErr_Occurred()) {
+                    dcast_err_set_type(err, "complex", obj);
+                }
+                return NULL;
+            }
+            double d = PyFloat_AsDouble(converted);
+            Py_DECREF(converted);
+            if (d == -1.0 && PyErr_Occurred()) {
+                return NULL;
+            }
+            return PyComplex_FromDoubles(d, 0.0);
+        }
+    }
+    dcast_err_set_type(err, "complex", obj);
+    return NULL;
+}
+
+PyObject *
+dcast_cast_str(PyObject *obj, DcastRules rules, DcastError *err)
+{
+    if (PyUnicode_Check(obj)) {
+        Py_INCREF(obj);
+        return obj;
+    }
+    /* Specific beats fallback: decode bytes/bytearray as UTF-8 when BYTES_TO_STR is set. */
+    if (dcast_rules_any(rules, DCAST_R_BYTES_TO_STR)) {
+        if (PyBytes_Check(obj)) {
+            char *buf = NULL;
+            Py_ssize_t len = 0;
+            if (PyBytes_AsStringAndSize(obj, &buf, &len) < 0) {
+                return NULL;
+            }
+            PyObject *decoded = PyUnicode_DecodeUTF8(buf, len, "strict");
+            if (decoded != NULL) {
+                return decoded;
+            }
+            if (PyErr_ExceptionMatches(PyExc_UnicodeDecodeError)) {
+                PyErr_Clear();
+                dcast_err_set_type(err, "str", obj);
+                return NULL;
+            }
+            return NULL;
+        }
+        if (PyByteArray_Check(obj)) {
+            const char *buf = PyByteArray_AsString(obj);
+            Py_ssize_t len = PyByteArray_Size(obj);
+            PyObject *decoded = PyUnicode_DecodeUTF8(buf, len, "strict");
+            if (decoded != NULL) {
+                return decoded;
+            }
+            if (PyErr_ExceptionMatches(PyExc_UnicodeDecodeError)) {
+                PyErr_Clear();
+                dcast_err_set_type(err, "str", obj);
+                return NULL;
+            }
+            return NULL;
+        }
+    }
+    if (dcast_is_bool(obj)) {
+        if (dcast_rules_any(rules, dcast_rules_or(DCAST_R_BOOL_TO_STR, DCAST_R_ANY_TO_STR))) {
+            return PyObject_Str(obj);
+        }
+        dcast_err_set_type(err, "str", obj);
+        return NULL;
+    }
+    if (dcast_rules_any(rules, DCAST_R_NUMERIC_TO_STR)) {
+        if (PyLong_Check(obj) || PyFloat_Check(obj) || PyComplex_Check(obj)) {
+            return PyObject_Str(obj);
+        }
+        int is_dec = dcast_is_stdlib_instance(obj, dcast_str_decimal_mod, dcast_str_Decimal_cls);
+        if (is_dec < 0) {
+            return NULL;
+        }
+        if (is_dec) {
+            return PyObject_Str(obj);
+        }
+    }
+    if (dcast_rules_any(rules, DCAST_R_UUID_TO_STR)) {
+        int is_uuid = dcast_is_stdlib_instance(obj, dcast_str_uuid_mod, dcast_str_UUID_cls);
+        if (is_uuid < 0) {
+            return NULL;
+        }
+        if (is_uuid) {
+            return PyObject_Str(obj);
+        }
+    }
+    if (dcast_rules_any(rules, DCAST_R_ANY_TO_STR)) {
+        return PyObject_Str(obj);
+    }
+    dcast_err_set_type(err, "str", obj);
+    return NULL;
+}
+
+PyObject *
+dcast_cast_bytes(PyObject *obj, DcastRules rules, DcastError *err)
+{
+    if (PyBytes_Check(obj)) {
+        Py_INCREF(obj);
+        return obj;
+    }
+    if (dcast_rules_any(rules, DCAST_R_BYTEARRAY_TO_BYTES) && PyByteArray_Check(obj)) {
+        const char *buf = PyByteArray_AsString(obj);
+        Py_ssize_t len = PyByteArray_Size(obj);
+        return PyBytes_FromStringAndSize(buf, len);
+    }
+    if (dcast_rules_any(rules, DCAST_R_MEMORYVIEW_TO_BYTES) && PyMemoryView_Check(obj)) {
+        PyObject *res = PyObject_CallFunctionObjArgs((PyObject *)&PyBytes_Type, obj, NULL);
+        if (res == NULL && PyErr_ExceptionMatches(PyExc_ValueError)) {
+            PyErr_Clear();
+            dcast_err_set_type(err, "bytes", obj);
+        }
+        return res;
+    }
+    if (dcast_rules_any(rules, DCAST_R_STR_TO_BYTES) && PyUnicode_Check(obj)) {
+        PyObject *encoded = PyUnicode_AsUTF8String(obj);
+        if (encoded != NULL) {
+            return encoded;
+        }
+        if (PyErr_ExceptionMatches(PyExc_UnicodeEncodeError)) {
+            PyErr_Clear();
+            dcast_err_set_type(err, "bytes", obj);
+            return NULL;
+        }
+        return NULL;
+    }
+    dcast_err_set_type(err, "bytes", obj);
+    return NULL;
+}
+
+PyObject *
+dcast_cast_bytearray(PyObject *obj, DcastRules rules, DcastError *err)
+{
+    if (PyByteArray_Check(obj)) {
+        Py_INCREF(obj);
+        return obj;
+    }
+    if (dcast_rules_any(rules, DCAST_R_BYTES_TO_BYTEARRAY) && PyBytes_Check(obj)) {
+        char *buf = NULL;
+        Py_ssize_t len = 0;
+        if (PyBytes_AsStringAndSize(obj, &buf, &len) < 0) {
+            return NULL;
+        }
+        return PyByteArray_FromStringAndSize(buf, len);
+    }
+    if (dcast_rules_any(rules, DCAST_R_MEMORYVIEW_TO_BYTEARRAY) && PyMemoryView_Check(obj)) {
+        PyObject *res = PyObject_CallFunctionObjArgs(
+            (PyObject *)&PyByteArray_Type, obj, NULL);
+        if (res == NULL && PyErr_ExceptionMatches(PyExc_ValueError)) {
+            PyErr_Clear();
+            dcast_err_set_type(err, "bytearray", obj);
+        }
+        return res;
+    }
+    if (dcast_rules_any(rules, DCAST_R_STR_TO_BYTEARRAY) && PyUnicode_Check(obj)) {
+        PyObject *encoded = PyUnicode_AsUTF8String(obj);
+        if (encoded == NULL) {
+            if (PyErr_ExceptionMatches(PyExc_UnicodeEncodeError)) {
+                PyErr_Clear();
+                dcast_err_set_type(err, "bytearray", obj);
+            }
+            return NULL;
+        }
+        char *buf = NULL;
+        Py_ssize_t len = 0;
+        if (PyBytes_AsStringAndSize(encoded, &buf, &len) < 0) {
+            Py_DECREF(encoded);
+            return NULL;
+        }
+        PyObject *res = PyByteArray_FromStringAndSize(buf, len);
+        Py_DECREF(encoded);
+        return res;
+    }
+    dcast_err_set_type(err, "bytearray", obj);
+    return NULL;
+}

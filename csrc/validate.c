@@ -20,7 +20,9 @@ validate_list(PyObject *obj, const DcastSpec *spec)
         if (item == NULL) {
             return -1;
         }
+        Py_INCREF(item);
         int ok = validate_strict(item, item_spec);
+        Py_DECREF(item);
         if (ok <= 0) {
             return ok;
         }
@@ -123,11 +125,14 @@ validate_dict(PyObject *obj, const DcastSpec *spec)
     PyObject *v = NULL;
     Py_ssize_t pos = 0;
     while (PyDict_Next(obj, &pos, &k, &v)) {
+        Py_INCREF(k);
+        Py_INCREF(v);
         int ok = validate_strict(k, key_spec);
-        if (ok <= 0) {
-            return ok;
+        if (ok > 0) {
+            ok = validate_strict(v, val_spec);
         }
-        ok = validate_strict(v, val_spec);
+        Py_DECREF(k);
+        Py_DECREF(v);
         if (ok <= 0) {
             return ok;
         }
@@ -217,10 +222,12 @@ validate_typeddict(PyObject *obj, const DcastSpec *spec)
     PyObject *v = NULL;
     Py_ssize_t pos = 0;
     while (PyDict_Next(obj, &pos, &k, &v)) {
+        Py_INCREF(k);
         int found = 0;
         for (Py_ssize_t i = 0; i < count; i++) {
             int eq = PyObject_RichCompareBool(k, fields[i].name, Py_EQ);
             if (eq < 0) {
+                Py_DECREF(k);
                 return -1;
             }
             if (eq) {
@@ -228,6 +235,7 @@ validate_typeddict(PyObject *obj, const DcastSpec *spec)
                 break;
             }
         }
+        Py_DECREF(k);
         if (!found) {
             return 0;
         }
@@ -244,7 +252,9 @@ validate_typeddict(PyObject *obj, const DcastSpec *spec)
             }
             continue;
         }
+        Py_INCREF(item);
         int ok = validate_strict(item, fields[i].spec);
+        Py_DECREF(item);
         if (ok <= 0) {
             return ok;
         }

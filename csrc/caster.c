@@ -55,6 +55,31 @@ caster_repr(PyObject *obj)
 }
 
 static PyObject *
+caster_richcompare(PyObject *self_obj, PyObject *other, int op)
+{
+    if (!PyObject_TypeCheck(other, (PyTypeObject *)DcastCaster_Type) ||
+        (op != Py_EQ && op != Py_NE)) {
+        Py_RETURN_NOTIMPLEMENTED;
+    }
+    DcastCaster *a = (DcastCaster *)self_obj;
+    DcastCaster *b = (DcastCaster *)other;
+    int eq = (a->rules.lo == b->rules.lo && a->rules.hi == b->rules.hi);
+    return PyBool_FromLong(op == Py_EQ ? eq : !eq);
+}
+
+static Py_hash_t
+caster_hash(PyObject *obj)
+{
+    DcastCaster *self = (DcastCaster *)obj;
+    uint64_t h = self->rules.lo ^ (self->rules.hi * 0x9e3779b97f4a7c15ULL);
+    h ^= h >> 33;
+    h *= 0xff51afd7ed558ccdULL;
+    h ^= h >> 33;
+    Py_hash_t res = (Py_hash_t)h;
+    return res == -1 ? -2 : res;
+}
+
+static PyObject *
 caster_get_rules(PyObject *obj, void *closure)
 {
     (void)closure;
@@ -145,6 +170,8 @@ static PyType_Slot caster_type_slots[] = {
     {Py_tp_new, caster_new},
     {Py_tp_dealloc, caster_dealloc},
     {Py_tp_repr, caster_repr},
+    {Py_tp_richcompare, caster_richcompare},
+    {Py_tp_hash, caster_hash},
     {Py_tp_methods, caster_methods},
     {Py_tp_getset, caster_getset},
     {0, NULL},

@@ -239,3 +239,27 @@ def test_caster_immutability_and_alignment():
     # Default validate(obj, typ) aligns with Rule.NONE
     for obj, typ in samples:
         assert validate(obj, typ) is Caster(Rule.NONE).validate(obj, typ)
+
+
+def test_caster_equality_and_hashing():
+    a = Caster(Rule.BASIC)
+    b = Caster(Rule.BASIC)
+    c = Caster(Rule.EXTENDED)
+    d = Caster((Rule.STR_TO_INT, Rule.STR_TO_FLOAT))
+    e = Caster(Rule.STR_TO_INT | Rule.STR_TO_FLOAT)
+
+    assert a == b
+    assert not (a != b)
+    assert a != c
+    assert not (a == c)
+    assert d == e
+    assert hash(a) == hash(b)
+    assert hash(d) == hash(e)
+    assert len({a, b, c, d, e}) == 3
+    assert {a: "basic"}[b] == "basic"
+
+    # Non-Caster comparison and ordering
+    assert (a == Rule.BASIC) is False
+    assert (a != Rule.BASIC) is True
+    with pytest.raises(TypeError):
+        _ = a < c  # type: ignore[operator]

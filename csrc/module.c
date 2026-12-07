@@ -74,7 +74,8 @@ PyInit__core(void)
     }
     if (dcast_spec_init(module) < 0 ||
         dcast_rules_init(module) < 0 ||
-        dcast_caster_init(module) < 0) {
+        dcast_caster_init(module) < 0 ||
+        dcast_cast_init() < 0) {
         Py_DECREF(module);
         return NULL;
     }
