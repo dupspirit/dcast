@@ -397,14 +397,21 @@ PyObject *
 dcast_py_validate(PyObject *self, PyObject *args, PyObject *kwargs)
 {
     (void)self;
-    static char *kwlist[] = {"obj", "typ", "strict", NULL};
+    static char *kwlist[] = {"obj", "typ", "rules", NULL};
     PyObject *obj = NULL;
     PyObject *typ = NULL;
-    int strict = 1;
+    PyObject *rules_obj = NULL;
 
     if (!PyArg_ParseTupleAndKeywords(
-            args, kwargs, "OO|$p:validate", kwlist, &obj, &typ, &strict)) {
+            args, kwargs, "OO|O:validate", kwlist, &obj, &typ, &rules_obj)) {
         return NULL;
+    }
+
+    DcastRules rules = DCAST_RULES_NONE;
+    if (rules_obj != NULL) {
+        if (dcast_parse_rules(rules_obj, &rules) < 0) {
+            return NULL;
+        }
     }
 
     DcastSpec *spec = dcast_resolve_spec(typ);
@@ -412,7 +419,6 @@ dcast_py_validate(PyObject *self, PyObject *args, PyObject *kwargs)
         return NULL;
     }
 
-    DcastRules rules = strict ? DCAST_RULES_NONE : DCAST_RULES_BASIC;
     int ok = dcast_validate_spec(obj, spec, rules);
     Py_DECREF(spec);
     if (ok < 0) {

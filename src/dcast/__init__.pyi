@@ -89,14 +89,13 @@ class Rule(IntFlag):
     ALL: int
 
 
-def validate(obj: object, typ: Any, *, strict: bool = True) -> bool:
-    """Return True if obj matches typ.
+def validate(obj: object, typ: Any, rules: RulesInput = ...) -> bool:
+    """Return True if obj matches typ using the given coercion rules.
 
     typ may be a Python type, typing annotation, or dataclass
     (e.g., int, list[str], int | None, User).
 
-    When strict is True, types must match exactly with no coercion.
-    When strict is False, checks castability under Rule.BASIC.
+    Defaults to Rule.NONE (exact types only).
     """
     ...
 

@@ -16,10 +16,9 @@ from dcast import Caster, Rule, ValidationError, cast, validate
 def _assert_aligned(obj, typ, rules, expected_ok):
     caster = Caster(rules)
     assert caster.validate(obj, typ) is expected_ok
+    assert validate(obj, typ, rules) is expected_ok
     if rules == Rule.NONE:
-        assert validate(obj, typ, strict=True) is expected_ok
-    if rules == Rule.BASIC:
-        assert validate(obj, typ, strict=False) is expected_ok
+        assert validate(obj, typ) is expected_ok
     if expected_ok:
         cast(obj, typ, rules)
         caster.cast(obj, typ)
@@ -205,7 +204,7 @@ def test_stdlib_in_dataclass():
         day=date(2026, 12, 4),
         duration=timedelta(seconds=30),
     )
-    assert validate(ev, Event, strict=True) is True
+    assert validate(ev, Event) is True
 
 
 def test_decimal_outbound_rules():

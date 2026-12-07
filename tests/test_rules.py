@@ -228,6 +228,7 @@ def test_caster_immutability_and_alignment():
         caster = Caster(preset)
         for obj, typ in samples:
             ok = caster.validate(obj, typ)
+            assert validate(obj, typ, preset) is ok
             try:
                 caster.cast(obj, typ)
                 succeeded = True
@@ -235,7 +236,6 @@ def test_caster_immutability_and_alignment():
                 succeeded = False
             assert ok is succeeded, f"Mismatch for {preset!r}, {obj!r} -> {typ!r}"
 
-    # Top-level validate(strict=True/False) aligns with Rule.NONE / Rule.BASIC
+    # Default validate(obj, typ) aligns with Rule.NONE
     for obj, typ in samples:
-        assert validate(obj, typ, strict=True) is Caster(Rule.NONE).validate(obj, typ)
-        assert validate(obj, typ, strict=False) is Caster(Rule.BASIC).validate(obj, typ)
+        assert validate(obj, typ) is Caster(Rule.NONE).validate(obj, typ)

@@ -124,7 +124,7 @@ def test_cast_default():
 
 def test_obj_typ_keyword_arguments():
     assert dcast.validate(obj=42, typ=int) is True
-    assert dcast.validate(obj="42", typ=int, strict=False) is True
+    assert dcast.validate(obj="42", typ=int, rules=Rule.BASIC) is True
     assert dcast.cast(obj="42", typ=int) == 42
     assert dcast.cast(obj="bad", typ=int, default=0) == 0
 
@@ -308,11 +308,11 @@ def test_caster():
     with pytest.raises(TypeError):
         basic.cast("nope", int, default=True)
 
-    # Caster.cast does not accept a rules override
+    # Caster.cast and Caster.validate do not accept a rules override
     with pytest.raises(TypeError):
         basic.cast("42", int, Rule.NONE)  # type: ignore[misc]
     with pytest.raises(TypeError):
-        basic.validate("42", int, strict=True)  # type: ignore[call-arg]
+        basic.validate("42", int, Rule.NONE)  # type: ignore[misc]
 
 
 def test_error_messages_and_paths():

@@ -41,10 +41,10 @@ class User:
     tags: list[str] = field(default_factory=list)
 
 
-# validate is strict by default (exact types required)
-validate(User("Alice", 30), User)                        # True
-validate({"name": "Alice", "age": 30}, User)             # False
-validate({"name": "Alice", "age": "30"}, User, strict=False)  # True
+# validate uses Rule.NONE by default (exact types required)
+validate(User("Alice", 30), User)                              # True
+validate({"name": "Alice", "age": 30}, User)                   # False
+validate({"name": "Alice", "age": "30"}, User, Rule.BASIC)     # True
 
 # cast uses Rule.BASIC by default (safe, predictable coercions)
 user = cast({"name": "Alice", "age": "30"}, User)
@@ -68,20 +68,21 @@ cast({"name": "Alice", "age": "not-an-int"}, User)
 
 ## API Reference
 
-### `validate(obj, typ, *, strict=True) -> bool`
+### `validate(obj, typ, rules=Rule.NONE) -> bool`
 
-Return `True` if `obj` matches `typ`.
+Return `True` if `obj` matches `typ` under the specified coercion rules.
 
 **Parameters**
 - `obj` (`object`): Input object to check.
 - `typ` (`type | Any`): Type, typing annotation, or `dataclass` (e.g., `int`, `list[str]`, `int | None`, `User`).
-- `strict` (`bool`, default `True`, keyword-only): When `True`, requires exact types (`Rule.NONE`). When `False`, checks castability under `Rule.BASIC`.
+- `rules` (`Rule | Iterable[Rule]`, default `Rule.NONE`): Bitflag mask or iterable of `Rule` flags controlling allowed coercions. Defaults to `Rule.NONE` (exact-type matching).
 
 **Returns**
 - `bool`: `True` if `obj` is valid for `typ`, otherwise `False`.
 
 **Raises**
-- `TypeError`: If `typ` is not a supported type.
+- `TypeError`: If `typ` is not a supported type or `rules` has an invalid type.
+- `ValueError`: If `rules` contains unknown or out-of-range bits.
 
 ### `cast(obj, typ, rules=Rule.BASIC, *, default=...) -> T`
 
@@ -124,7 +125,7 @@ Immutable C-level validator and caster with pre-configured coercion rules.
 - **Collections**: `list` / `list[T]`, `tuple` / `tuple[T, ...]` / `tuple[T1, T2]` / `tuple[()]`, `set` / `set[T]`, `frozenset` / `frozenset[T]`, `dict` / `dict[K, V]`.
 - **Composite**: `Union` / `Optional` / `|` (runs an exact `Rule.NONE` pass across all branches first, then falls back to declared order with active rules), `Enum` (including `IntEnum`, `StrEnum`, `Flag`, `IntFlag`), `TypedDict` (including `total=False`, `Required` / `NotRequired`, and recursive definitions), `NamedTuple` (both `typing.NamedTuple` and `collections.namedtuple`, including defaults and recursive definitions), and `dataclass` (including defaults, `kw_only` fields, and recursive definitions).
 
-`validate` and `cast` are strictly aligned: `validate(obj, typ, strict=True)` matches `cast(obj, typ, Rule.NONE)`, `validate(obj, typ, strict=False)` matches `cast(obj, typ, Rule.BASIC)`, and `caster.validate(obj, typ)` always matches `caster.cast(obj, typ)`.
+`validate` and `cast` are strictly aligned: `validate(obj, typ, rules)` always matches `cast(obj, typ, rules)` (with defaults `Rule.NONE` and `Rule.BASIC`, respectively), and `caster.validate(obj, typ)` always matches `caster.cast(obj, typ)`.
 
 ## Coercion Rules
 

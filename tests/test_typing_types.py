@@ -82,10 +82,9 @@ LegacyPair = namedtuple("LegacyPair", ["a", "b"], defaults=[10])
 def _assert_aligned(obj, typ, rules, expected_ok):
     caster = Caster(rules)
     assert caster.validate(obj, typ) is expected_ok
+    assert validate(obj, typ, rules) is expected_ok
     if rules == Rule.NONE:
-        assert validate(obj, typ, strict=True) is expected_ok
-    if rules == Rule.BASIC:
-        assert validate(obj, typ, strict=False) is expected_ok
+        assert validate(obj, typ) is expected_ok
     if expected_ok:
         cast(obj, typ, rules)
         caster.cast(obj, typ)

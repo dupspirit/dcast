@@ -9,10 +9,9 @@
 
 static PyMethodDef dcast_methods[] = {
     {"validate", (PyCFunction)dcast_py_validate, METH_VARARGS | METH_KEYWORDS,
-     "validate(obj, typ, *, strict=True)\n--\n\n"
-     "Return True if obj matches typ.\n\n"
-     "When strict is True, types must match exactly with no coercion.\n"
-     "When strict is False, checks castability under Rule.BASIC."},
+     "validate(obj, typ, rules=Rule.NONE)\n--\n\n"
+     "Return True if obj matches typ using the given coercion rules.\n\n"
+     "Defaults to Rule.NONE (exact types only)."},
     {"cast", (PyCFunction)dcast_py_cast, METH_VARARGS | METH_KEYWORDS,
      "cast(obj, typ, rules=Rule.BASIC, *, default=...)\n--\n\n"
      "Cast obj to typ using the given coercion rules.\n\n"
