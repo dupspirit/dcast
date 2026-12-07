@@ -6,7 +6,7 @@
 - **Modular structure over OOP**: Organize code into clear, focused modules with well-defined responsibilities rather than heavy class hierarchies. Maintain a clean project structure strictly.
 - **Keep `validate` and `cast` aligned**: `validate(v, T, strict=True)` must match `cast(v, T, Rule.NONE)`, `validate(v, T, strict=False)` must match `cast(v, T, Rule.BASIC)`, and `caster.validate(v, T)` must return `True` if and only if `caster.cast(v, T)` succeeds. Never diverge acceptance rules between `validate` and `cast`.
 - **Single source of truth for rules**: Define all `Rule` flags and presets in `csrc/rules.h` (`DCAST_RULE_LIST` / `DCAST_RULES_*`) and export them via `_RULE_DEFS`—never duplicate rule definitions in Python. Keep numeric bit values internal.
-- **Preserve core rule invariants**: `bool` is never accepted by `*_FROM_INT` or `*_FROM_NUMERIC` (always opt-in via `*_FROM_BOOL`), and `*_FROM_ITER` excludes `str`, `bytes`, `bytearray`, and `Mapping`.
+- **Preserve core rule invariants**: `bool` is never accepted by `INT_TO_*` or `NUMERIC_TO_*` (always opt-in via `BOOL_TO_*`), and `ITER_TO_*` excludes `str`, `bytes`, `bytearray`, and `Mapping`.
 - **Keep public surface in sync**: Update `src/dcast/__init__.pyi`, `README.md`, and tests whenever changing the C API or `Rule` set, and rebuild before running `pytest`.
 
 

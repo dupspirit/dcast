@@ -191,7 +191,7 @@ def test_strict_is_keyword_only():
 
 
 def test_dataclass_mapping_and_instance():
-    # Strict mode requires an actual dataclass instance (dict/Mapping require Rule.DATACLASS_FROM_MAP)
+    # Strict mode requires an actual dataclass instance (dict/Mapping require Rule.MAP_TO_DATACLASS)
     assert dcast.validate({"x": 1, "y": 2}, Point) is False
     assert dcast.validate({"x": 1, "y": 2}, Point, strict=False) is True
     assert dcast.validate({"x": 1}, Point, strict=False) is True

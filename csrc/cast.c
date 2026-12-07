@@ -121,7 +121,7 @@ cast_bool(PyObject *value, DcastRules rules, DcastError *err)
         Py_INCREF(value);
         return value;
     }
-    if (dcast_rules_any(rules, DCAST_R_BOOL_FROM_INT) && PyLong_Check(value)) {
+    if (dcast_rules_any(rules, DCAST_R_INT_TO_BOOL) && PyLong_Check(value)) {
         int overflow = 0;
         long v = PyLong_AsLongAndOverflow(value, &overflow);
         if (v == -1 && PyErr_Occurred()) {
@@ -131,7 +131,7 @@ cast_bool(PyObject *value, DcastRules rules, DcastError *err)
             return PyBool_FromLong(v);
         }
     }
-    if (dcast_rules_any(rules, DCAST_R_BOOL_FROM_STR) && PyUnicode_Check(value)) {
+    if (dcast_rules_any(rules, DCAST_R_STR_TO_BOOL) && PyUnicode_Check(value)) {
         Py_ssize_t len = 0;
         const char *s = PyUnicode_AsUTF8AndSize(value, &len);
         if (s == NULL) {
@@ -163,7 +163,7 @@ cast_bool(PyObject *value, DcastRules rules, DcastError *err)
             Py_RETURN_FALSE;
         }
     }
-    if (dcast_rules_any(rules, DCAST_R_BOOL_FROM_ANY)) {
+    if (dcast_rules_any(rules, DCAST_R_ANY_TO_BOOL)) {
         int truth = PyObject_IsTrue(value);
         if (truth < 0) {
             return NULL;
@@ -182,28 +182,28 @@ cast_int(PyObject *value, DcastRules rules, DcastError *err)
             Py_INCREF(value);
             return value;
         }
-        if (dcast_rules_any(rules, DCAST_R_INT_FROM_BOOL)) {
+        if (dcast_rules_any(rules, DCAST_R_BOOL_TO_INT)) {
             return PyLong_FromLong(value == Py_True ? 1 : 0);
         }
         dcast_err_set_type(err, "int", value);
         return NULL;
     }
     if (PyFloat_Check(value) &&
-        dcast_rules_any(rules, dcast_rules_or(DCAST_R_INT_FROM_FLOAT_EXACT,
-                                              DCAST_R_INT_FROM_FLOAT_TRUNC))) {
+        dcast_rules_any(rules, dcast_rules_or(DCAST_R_FLOAT_TO_INT_EXACT,
+                                              DCAST_R_FLOAT_TO_INT_TRUNC))) {
         double d = PyFloat_AsDouble(value);
         if (d == -1.0 && PyErr_Occurred()) {
             return NULL;
         }
         if (isfinite(d) &&
-            (dcast_rules_any(rules, DCAST_R_INT_FROM_FLOAT_TRUNC) || trunc(d) == d)) {
+            (dcast_rules_any(rules, DCAST_R_FLOAT_TO_INT_TRUNC) || trunc(d) == d)) {
             return PyNumber_Long(value);
         }
         dcast_err_set_type(err, "int", value);
         return NULL;
     }
-    if (dcast_rules_any(rules, dcast_rules_or(DCAST_R_INT_FROM_DECIMAL_EXACT,
-                                              DCAST_R_INT_FROM_DECIMAL_TRUNC))) {
+    if (dcast_rules_any(rules, dcast_rules_or(DCAST_R_DECIMAL_TO_INT_EXACT,
+                                              DCAST_R_DECIMAL_TO_INT_TRUNC))) {
         int is_dec = is_stdlib_instance(value, "decimal", "Decimal");
         if (is_dec < 0) {
             return NULL;
@@ -221,7 +221,7 @@ cast_int(PyObject *value, DcastRules rules, DcastError *err)
             if (iv == NULL) {
                 return NULL;
             }
-            if (dcast_rules_any(rules, DCAST_R_INT_FROM_DECIMAL_TRUNC)) {
+            if (dcast_rules_any(rules, DCAST_R_DECIMAL_TO_INT_TRUNC)) {
                 return iv;
             }
             int eq = PyObject_RichCompareBool(value, iv, Py_EQ);
@@ -236,7 +236,7 @@ cast_int(PyObject *value, DcastRules rules, DcastError *err)
             return NULL;
         }
     }
-    if (dcast_rules_any(rules, DCAST_R_INT_FROM_STR) && PyUnicode_Check(value)) {
+    if (dcast_rules_any(rules, DCAST_R_STR_TO_INT) && PyUnicode_Check(value)) {
         PyObject *parsed = PyNumber_Long(value);
         if (parsed != NULL) {
             return parsed;
@@ -260,13 +260,13 @@ cast_float(PyObject *value, DcastRules rules, DcastError *err)
         return value;
     }
     if (dcast_is_bool(value)) {
-        if (dcast_rules_any(rules, DCAST_R_FLOAT_FROM_BOOL)) {
+        if (dcast_rules_any(rules, DCAST_R_BOOL_TO_FLOAT)) {
             return PyFloat_FromDouble(value == Py_True ? 1.0 : 0.0);
         }
         dcast_err_set_type(err, "float", value);
         return NULL;
     }
-    if (dcast_rules_any(rules, DCAST_R_FLOAT_FROM_INT) && PyLong_Check(value)) {
+    if (dcast_rules_any(rules, DCAST_R_INT_TO_FLOAT) && PyLong_Check(value)) {
         PyObject *converted = PyNumber_Float(value);
         if (converted != NULL) {
             return converted;
@@ -278,7 +278,7 @@ cast_float(PyObject *value, DcastRules rules, DcastError *err)
         }
         return NULL;
     }
-    if (dcast_rules_any(rules, DCAST_R_FLOAT_FROM_DECIMAL)) {
+    if (dcast_rules_any(rules, DCAST_R_DECIMAL_TO_FLOAT)) {
         int is_dec = is_stdlib_instance(value, "decimal", "Decimal");
         if (is_dec < 0) {
             return NULL;
@@ -294,7 +294,7 @@ cast_float(PyObject *value, DcastRules rules, DcastError *err)
             return NULL;
         }
     }
-    if (dcast_rules_any(rules, DCAST_R_FLOAT_FROM_STR) && PyUnicode_Check(value)) {
+    if (dcast_rules_any(rules, DCAST_R_STR_TO_FLOAT) && PyUnicode_Check(value)) {
         PyObject *parsed = PyFloat_FromString(value);
         if (parsed != NULL) {
             return parsed;
@@ -318,13 +318,13 @@ cast_complex(PyObject *value, DcastRules rules, DcastError *err)
         return value;
     }
     if (dcast_is_bool(value)) {
-        if (dcast_rules_any(rules, DCAST_R_COMPLEX_FROM_BOOL)) {
+        if (dcast_rules_any(rules, DCAST_R_BOOL_TO_COMPLEX)) {
             return PyComplex_FromDoubles(value == Py_True ? 1.0 : 0.0, 0.0);
         }
         dcast_err_set_type(err, "complex", value);
         return NULL;
     }
-    if (dcast_rules_any(rules, DCAST_R_COMPLEX_FROM_NUMERIC)) {
+    if (dcast_rules_any(rules, DCAST_R_NUMERIC_TO_COMPLEX)) {
         if (PyFloat_Check(value)) {
             double d = PyFloat_AsDouble(value);
             if (d == -1.0 && PyErr_Occurred()) {
@@ -368,7 +368,7 @@ cast_complex(PyObject *value, DcastRules rules, DcastError *err)
             return PyComplex_FromDoubles(d, 0.0);
         }
     }
-    if (dcast_rules_any(rules, DCAST_R_COMPLEX_FROM_STR) && PyUnicode_Check(value)) {
+    if (dcast_rules_any(rules, DCAST_R_STR_TO_COMPLEX) && PyUnicode_Check(value)) {
         PyObject *parsed = PyObject_CallFunctionObjArgs(
             (PyObject *)&PyComplex_Type, value, NULL
         );
@@ -393,8 +393,8 @@ cast_str(PyObject *value, DcastRules rules, DcastError *err)
         Py_INCREF(value);
         return value;
     }
-    /* Specific beats fallback: decode bytes/bytearray as UTF-8 when STR_FROM_BYTES is set. */
-    if (dcast_rules_any(rules, DCAST_R_STR_FROM_BYTES)) {
+    /* Specific beats fallback: decode bytes/bytearray as UTF-8 when BYTES_TO_STR is set. */
+    if (dcast_rules_any(rules, DCAST_R_BYTES_TO_STR)) {
         if (PyBytes_Check(value)) {
             char *buf = NULL;
             Py_ssize_t len = 0;
@@ -428,13 +428,13 @@ cast_str(PyObject *value, DcastRules rules, DcastError *err)
         }
     }
     if (dcast_is_bool(value)) {
-        if (dcast_rules_any(rules, dcast_rules_or(DCAST_R_STR_FROM_BOOL, DCAST_R_STR_FROM_ANY))) {
+        if (dcast_rules_any(rules, dcast_rules_or(DCAST_R_BOOL_TO_STR, DCAST_R_ANY_TO_STR))) {
             return PyObject_Str(value);
         }
         dcast_err_set_type(err, "str", value);
         return NULL;
     }
-    if (dcast_rules_any(rules, DCAST_R_STR_FROM_NUMERIC)) {
+    if (dcast_rules_any(rules, DCAST_R_NUMERIC_TO_STR)) {
         if (PyLong_Check(value) || PyFloat_Check(value) || PyComplex_Check(value)) {
             return PyObject_Str(value);
         }
@@ -446,7 +446,7 @@ cast_str(PyObject *value, DcastRules rules, DcastError *err)
             return PyObject_Str(value);
         }
     }
-    if (dcast_rules_any(rules, DCAST_R_STR_FROM_UUID)) {
+    if (dcast_rules_any(rules, DCAST_R_UUID_TO_STR)) {
         int is_uuid = is_stdlib_instance(value, "uuid", "UUID");
         if (is_uuid < 0) {
             return NULL;
@@ -455,7 +455,7 @@ cast_str(PyObject *value, DcastRules rules, DcastError *err)
             return PyObject_Str(value);
         }
     }
-    if (dcast_rules_any(rules, DCAST_R_STR_FROM_ANY)) {
+    if (dcast_rules_any(rules, DCAST_R_ANY_TO_STR)) {
         return PyObject_Str(value);
     }
     dcast_err_set_type(err, "str", value);
@@ -469,12 +469,12 @@ cast_bytes(PyObject *value, DcastRules rules, DcastError *err)
         Py_INCREF(value);
         return value;
     }
-    if (dcast_rules_any(rules, DCAST_R_BYTES_FROM_BYTEARRAY) && PyByteArray_Check(value)) {
+    if (dcast_rules_any(rules, DCAST_R_BYTEARRAY_TO_BYTES) && PyByteArray_Check(value)) {
         const char *buf = PyByteArray_AsString(value);
         Py_ssize_t len = PyByteArray_Size(value);
         return PyBytes_FromStringAndSize(buf, len);
     }
-    if (dcast_rules_any(rules, DCAST_R_BYTES_FROM_MEMORYVIEW) && PyMemoryView_Check(value)) {
+    if (dcast_rules_any(rules, DCAST_R_MEMORYVIEW_TO_BYTES) && PyMemoryView_Check(value)) {
         PyObject *res = PyObject_CallFunctionObjArgs((PyObject *)&PyBytes_Type, value, NULL);
         if (res == NULL && PyErr_ExceptionMatches(PyExc_ValueError)) {
             PyErr_Clear();
@@ -482,7 +482,7 @@ cast_bytes(PyObject *value, DcastRules rules, DcastError *err)
         }
         return res;
     }
-    if (dcast_rules_any(rules, DCAST_R_BYTES_FROM_STR) && PyUnicode_Check(value)) {
+    if (dcast_rules_any(rules, DCAST_R_STR_TO_BYTES) && PyUnicode_Check(value)) {
         PyObject *encoded = PyUnicode_AsUTF8String(value);
         if (encoded != NULL) {
             return encoded;
@@ -505,7 +505,7 @@ cast_bytearray(PyObject *value, DcastRules rules, DcastError *err)
         Py_INCREF(value);
         return value;
     }
-    if (dcast_rules_any(rules, DCAST_R_BYTEARRAY_FROM_BYTES) && PyBytes_Check(value)) {
+    if (dcast_rules_any(rules, DCAST_R_BYTES_TO_BYTEARRAY) && PyBytes_Check(value)) {
         char *buf = NULL;
         Py_ssize_t len = 0;
         if (PyBytes_AsStringAndSize(value, &buf, &len) < 0) {
@@ -513,7 +513,7 @@ cast_bytearray(PyObject *value, DcastRules rules, DcastError *err)
         }
         return PyByteArray_FromStringAndSize(buf, len);
     }
-    if (dcast_rules_any(rules, DCAST_R_BYTEARRAY_FROM_MEMORYVIEW) && PyMemoryView_Check(value)) {
+    if (dcast_rules_any(rules, DCAST_R_MEMORYVIEW_TO_BYTEARRAY) && PyMemoryView_Check(value)) {
         PyObject *res = PyObject_CallFunctionObjArgs(
             (PyObject *)&PyByteArray_Type, value, NULL);
         if (res == NULL && PyErr_ExceptionMatches(PyExc_ValueError)) {
@@ -522,7 +522,7 @@ cast_bytearray(PyObject *value, DcastRules rules, DcastError *err)
         }
         return res;
     }
-    if (dcast_rules_any(rules, DCAST_R_BYTEARRAY_FROM_STR) && PyUnicode_Check(value)) {
+    if (dcast_rules_any(rules, DCAST_R_STR_TO_BYTEARRAY) && PyUnicode_Check(value)) {
         PyObject *encoded = PyUnicode_AsUTF8String(value);
         if (encoded == NULL) {
             if (PyErr_ExceptionMatches(PyExc_UnicodeEncodeError)) {
@@ -586,8 +586,8 @@ cast_list(PyObject *value, const DcastSpec *spec, DcastRules rules, DcastError *
 
     int is_list = PyList_Check(value);
     int is_tuple = !is_list && PyTuple_Check(value) &&
-                   dcast_rules_any(rules, dcast_rules_or(DCAST_R_LIST_FROM_TUPLE,
-                                                         DCAST_R_LIST_FROM_ITER));
+                   dcast_rules_any(rules, dcast_rules_or(DCAST_R_TUPLE_TO_LIST,
+                                                         DCAST_R_ITER_TO_LIST));
     if (is_list || is_tuple) {
         Py_ssize_t n = is_list ? PyList_Size(value) : PyTuple_Size(value);
         PyObject *out = PyList_New(n);
@@ -615,12 +615,12 @@ cast_list(PyObject *value, const DcastSpec *spec, DcastRules rules, DcastError *
 
     PyObject *iter = NULL;
     if (PyAnySet_Check(value) &&
-        dcast_rules_any(rules, dcast_rules_or(DCAST_R_LIST_FROM_SET,
-                                              DCAST_R_LIST_FROM_ITER))) {
+        dcast_rules_any(rules, dcast_rules_or(DCAST_R_SET_TO_LIST,
+                                              DCAST_R_ITER_TO_LIST))) {
         iter = PyObject_GetIter(value);
-    } else if (PyUnicode_Check(value) && dcast_rules_any(rules, DCAST_R_LIST_FROM_STR)) {
+    } else if (PyUnicode_Check(value) && dcast_rules_any(rules, DCAST_R_STR_TO_LIST)) {
         iter = PyObject_GetIter(value);
-    } else if (dcast_rules_any(rules, DCAST_R_LIST_FROM_ITER)) {
+    } else if (dcast_rules_any(rules, DCAST_R_ITER_TO_LIST)) {
         iter = get_generic_iter(value);
     }
 
@@ -644,8 +644,8 @@ cast_tuple_var(PyObject *value, const DcastSpec *spec, DcastRules rules, DcastEr
 
     int is_tuple = PyTuple_Check(value);
     int is_list = !is_tuple && PyList_Check(value) &&
-                  dcast_rules_any(rules, dcast_rules_or(DCAST_R_TUPLE_FROM_LIST,
-                                                        DCAST_R_TUPLE_FROM_ITER));
+                  dcast_rules_any(rules, dcast_rules_or(DCAST_R_LIST_TO_TUPLE,
+                                                        DCAST_R_ITER_TO_TUPLE));
     if (is_tuple || is_list) {
         Py_ssize_t n = is_tuple ? PyTuple_Size(value) : PyList_Size(value);
         PyObject *out = PyTuple_New(n);
@@ -673,12 +673,12 @@ cast_tuple_var(PyObject *value, const DcastSpec *spec, DcastRules rules, DcastEr
 
     PyObject *iter = NULL;
     if (PyAnySet_Check(value) &&
-        dcast_rules_any(rules, dcast_rules_or(DCAST_R_TUPLE_FROM_SET,
-                                              DCAST_R_TUPLE_FROM_ITER))) {
+        dcast_rules_any(rules, dcast_rules_or(DCAST_R_SET_TO_TUPLE,
+                                              DCAST_R_ITER_TO_TUPLE))) {
         iter = PyObject_GetIter(value);
-    } else if (PyUnicode_Check(value) && dcast_rules_any(rules, DCAST_R_TUPLE_FROM_STR)) {
+    } else if (PyUnicode_Check(value) && dcast_rules_any(rules, DCAST_R_STR_TO_TUPLE)) {
         iter = PyObject_GetIter(value);
-    } else if (dcast_rules_any(rules, DCAST_R_TUPLE_FROM_ITER)) {
+    } else if (dcast_rules_any(rules, DCAST_R_ITER_TO_TUPLE)) {
         iter = get_generic_iter(value);
     }
 
@@ -709,8 +709,8 @@ cast_tuple_fixed(PyObject *value, const DcastSpec *spec,
 
     int is_tuple = PyTuple_Check(value);
     int is_list = !is_tuple && PyList_Check(value) &&
-                  dcast_rules_any(rules, dcast_rules_or(DCAST_R_TUPLE_FROM_LIST,
-                                                        DCAST_R_TUPLE_FROM_ITER));
+                  dcast_rules_any(rules, dcast_rules_or(DCAST_R_LIST_TO_TUPLE,
+                                                        DCAST_R_ITER_TO_TUPLE));
     if (is_tuple || is_list) {
         Py_ssize_t n = is_tuple ? PyTuple_Size(value) : PyList_Size(value);
         if (n != count) {
@@ -743,12 +743,12 @@ cast_tuple_fixed(PyObject *value, const DcastSpec *spec,
 
     PyObject *iter = NULL;
     if (PyAnySet_Check(value) &&
-        dcast_rules_any(rules, dcast_rules_or(DCAST_R_TUPLE_FROM_SET,
-                                              DCAST_R_TUPLE_FROM_ITER))) {
+        dcast_rules_any(rules, dcast_rules_or(DCAST_R_SET_TO_TUPLE,
+                                              DCAST_R_ITER_TO_TUPLE))) {
         iter = PyObject_GetIter(value);
-    } else if (PyUnicode_Check(value) && dcast_rules_any(rules, DCAST_R_TUPLE_FROM_STR)) {
+    } else if (PyUnicode_Check(value) && dcast_rules_any(rules, DCAST_R_STR_TO_TUPLE)) {
         iter = PyObject_GetIter(value);
-    } else if (dcast_rules_any(rules, DCAST_R_TUPLE_FROM_ITER)) {
+    } else if (dcast_rules_any(rules, DCAST_R_ITER_TO_TUPLE)) {
         iter = get_generic_iter(value);
     }
 
@@ -816,16 +816,17 @@ cast_set_like(PyObject *value, const DcastSpec *item_spec, int is_frozen,
     if (exact) {
         iter = PyObject_GetIter(value);
     } else if (PyAnySet_Check(value) &&
-               dcast_rules_any(rules, dcast_rules_or(DCAST_R_SET_FROM_ANYSET,
-                                                     DCAST_R_SET_FROM_ITER))) {
+               dcast_rules_any(rules, dcast_rules_or(
+                   is_frozen ? DCAST_R_SET_TO_FROZENSET : DCAST_R_FROZENSET_TO_SET,
+                   DCAST_R_ITER_TO_SET))) {
         iter = PyObject_GetIter(value);
     } else if ((PyList_Check(value) || PyTuple_Check(value)) &&
-               dcast_rules_any(rules, dcast_rules_or(DCAST_R_SET_FROM_SEQ,
-                                                     DCAST_R_SET_FROM_ITER))) {
+               dcast_rules_any(rules, dcast_rules_or(DCAST_R_SEQ_TO_SET,
+                                                     DCAST_R_ITER_TO_SET))) {
         iter = PyObject_GetIter(value);
-    } else if (PyUnicode_Check(value) && dcast_rules_any(rules, DCAST_R_SET_FROM_STR)) {
+    } else if (PyUnicode_Check(value) && dcast_rules_any(rules, DCAST_R_STR_TO_SET)) {
         iter = PyObject_GetIter(value);
-    } else if (dcast_rules_any(rules, DCAST_R_SET_FROM_ITER)) {
+    } else if (dcast_rules_any(rules, DCAST_R_ITER_TO_SET)) {
         iter = get_generic_iter(value);
     }
 
@@ -937,7 +938,7 @@ cast_dict(PyObject *value, const DcastSpec *spec, DcastRules rules, DcastError *
         return out;
     }
 
-    if (dcast_rules_any(rules, DCAST_R_DICT_FROM_MAP)) {
+    if (dcast_rules_any(rules, DCAST_R_MAP_TO_DICT)) {
         int is_mapping = PyObject_IsInstance(value, DcastMappingABC);
         if (is_mapping < 0) {
             return NULL;
@@ -985,7 +986,7 @@ cast_dict(PyObject *value, const DcastSpec *spec, DcastRules rules, DcastError *
         }
     }
 
-    if (dcast_rules_any(rules, DCAST_R_DICT_FROM_ITER)) {
+    if (dcast_rules_any(rules, DCAST_R_ITER_TO_DICT)) {
         PyObject *iter = get_generic_iter(value);
         if (iter == NULL) {
             if (PyErr_Occurred()) {
@@ -1504,8 +1505,8 @@ cast_dataclass(PyObject *value, const DcastSpec *spec,
 
     return cast_record_from_container(
         value, cls, fields, count, spec, rules,
-        DCAST_R_DATACLASS_FROM_MAP, DCAST_R_DATACLASS_FROM_SEQ,
-        DCAST_R_DATACLASS_FROM_ITER, err);
+        DCAST_R_MAP_TO_DATACLASS, DCAST_R_SEQ_TO_DATACLASS,
+        DCAST_R_ITER_TO_DATACLASS, err);
 }
 
 static PyObject *
@@ -1537,7 +1538,7 @@ cast_enum(PyObject *value, const DcastSpec *spec, DcastRules rules, DcastError *
         return value;
     }
 
-    if (dcast_rules_any(rules, DCAST_R_ENUM_FROM_VALUE)) {
+    if (dcast_rules_any(rules, DCAST_R_VALUE_TO_ENUM)) {
         PyObject *lookup = value;
         PyObject *coerced = NULL;
         if (spec->data.enum_.value_spec != NULL) {
@@ -1567,7 +1568,7 @@ cast_enum(PyObject *value, const DcastSpec *spec, DcastRules rules, DcastError *
         }
     }
 
-    if (dcast_rules_any(rules, DCAST_R_ENUM_FROM_NAME) && PyUnicode_Check(value)) {
+    if (dcast_rules_any(rules, DCAST_R_NAME_TO_ENUM) && PyUnicode_Check(value)) {
         PyObject *res = PyObject_GetItem(cls, value);
         if (res != NULL) {
             return res;
@@ -1639,7 +1640,7 @@ cast_typeddict(PyObject *value, const DcastSpec *spec,
         return cast_typeddict_from_dict(value, spec, rules, err);
     }
 
-    if (dcast_rules_any(rules, DCAST_R_DICT_FROM_MAP)) {
+    if (dcast_rules_any(rules, DCAST_R_MAP_TO_DICT)) {
         int is_mapping = PyObject_IsInstance(value, DcastMappingABC);
         if (is_mapping < 0) {
             return NULL;
@@ -1692,7 +1693,7 @@ cast_typeddict(PyObject *value, const DcastSpec *spec,
         }
     }
 
-    if (dcast_rules_any(rules, DCAST_R_DICT_FROM_ITER)) {
+    if (dcast_rules_any(rules, DCAST_R_ITER_TO_DICT)) {
         PyObject *iter = get_generic_iter(value);
         if (iter == NULL) {
             if (PyErr_Occurred()) {
@@ -1810,8 +1811,8 @@ cast_namedtuple(PyObject *value, const DcastSpec *spec,
 
     return cast_record_from_container(
         value, cls, fields, count, spec, rules,
-        DCAST_R_NAMEDTUPLE_FROM_MAP, DCAST_R_NAMEDTUPLE_FROM_SEQ,
-        DCAST_R_NAMEDTUPLE_FROM_ITER, err);
+        DCAST_R_MAP_TO_NAMEDTUPLE, DCAST_R_SEQ_TO_NAMEDTUPLE,
+        DCAST_R_ITER_TO_NAMEDTUPLE, err);
 }
 
 static PyObject *
@@ -1845,7 +1846,7 @@ cast_decimal(PyObject *value, const DcastSpec *spec,
         return value;
     }
 
-    if (dcast_rules_any(rules, DCAST_R_DECIMAL_FROM_BOOL) && dcast_is_bool(value)) {
+    if (dcast_rules_any(rules, DCAST_R_BOOL_TO_DECIMAL) && dcast_is_bool(value)) {
         PyObject *iv = PyLong_FromLong(value == Py_True ? 1 : 0);
         if (iv == NULL) {
             return NULL;
@@ -1855,12 +1856,12 @@ cast_decimal(PyObject *value, const DcastSpec *spec,
         return res;
     }
 
-    if (dcast_rules_any(rules, DCAST_R_DECIMAL_FROM_INT) &&
+    if (dcast_rules_any(rules, DCAST_R_INT_TO_DECIMAL) &&
         PyLong_Check(value) && !dcast_is_bool(value)) {
         return PyObject_CallFunctionObjArgs(cls, value, NULL);
     }
 
-    if (dcast_rules_any(rules, DCAST_R_DECIMAL_FROM_FLOAT) && PyFloat_Check(value)) {
+    if (dcast_rules_any(rules, DCAST_R_FLOAT_TO_DECIMAL) && PyFloat_Check(value)) {
         double d = PyFloat_AsDouble(value);
         if (d == -1.0 && PyErr_Occurred()) {
             return NULL;
@@ -1884,7 +1885,7 @@ cast_decimal(PyObject *value, const DcastSpec *spec,
         return res;
     }
 
-    if (dcast_rules_any(rules, DCAST_R_DECIMAL_FROM_STR) && PyUnicode_Check(value)) {
+    if (dcast_rules_any(rules, DCAST_R_STR_TO_DECIMAL) && PyUnicode_Check(value)) {
         PyObject *stripped = PyObject_CallMethod(value, "strip", NULL);
         if (stripped == NULL) {
             return NULL;
@@ -1919,7 +1920,7 @@ cast_uuid(PyObject *value, const DcastSpec *spec,
         return value;
     }
 
-    if (dcast_rules_any(rules, DCAST_R_UUID_FROM_STR) && PyUnicode_Check(value)) {
+    if (dcast_rules_any(rules, DCAST_R_STR_TO_UUID) && PyUnicode_Check(value)) {
         PyObject *stripped = PyObject_CallMethod(value, "strip", NULL);
         if (stripped == NULL) {
             return NULL;
@@ -1933,7 +1934,7 @@ cast_uuid(PyObject *value, const DcastSpec *spec,
         return res;
     }
 
-    if (dcast_rules_any(rules, DCAST_R_UUID_FROM_BYTES) &&
+    if (dcast_rules_any(rules, DCAST_R_BYTES_TO_UUID) &&
         (PyBytes_Check(value) || PyByteArray_Check(value))) {
         PyObject *b = PyBytes_Check(value) ? (Py_INCREF(value), value)
                                            : PyBytes_FromObject(value);
@@ -1954,7 +1955,7 @@ cast_uuid(PyObject *value, const DcastSpec *spec,
         return res;
     }
 
-    if (dcast_rules_any(rules, DCAST_R_UUID_FROM_INT) &&
+    if (dcast_rules_any(rules, DCAST_R_INT_TO_UUID) &&
         PyLong_Check(value) && !dcast_is_bool(value)) {
         PyObject *res = call_single_kwarg(cls, "int", value);
         if (res == NULL && PyErr_ExceptionMatches(PyExc_ValueError)) {
@@ -1983,7 +1984,7 @@ cast_path(PyObject *value, const DcastSpec *spec,
         return value;
     }
 
-    if (dcast_rules_any(rules, DCAST_R_PATH_FROM_STR) && PyUnicode_Check(value)) {
+    if (dcast_rules_any(rules, DCAST_R_STR_TO_PATH) && PyUnicode_Check(value)) {
         PyObject *res = PyObject_CallFunctionObjArgs(cls, value, NULL);
         if (res == NULL &&
             (PyErr_ExceptionMatches(PyExc_ValueError) ||
@@ -2015,7 +2016,7 @@ cast_datetime(PyObject *value, const DcastSpec *spec,
         return value;
     }
 
-    if (dcast_rules_any(rules, DCAST_R_DATETIME_FROM_STR) && PyUnicode_Check(value)) {
+    if (dcast_rules_any(rules, DCAST_R_STR_TO_DATETIME) && PyUnicode_Check(value)) {
         PyObject *stripped = PyObject_CallMethod(value, "strip", NULL);
         if (stripped == NULL) {
             return NULL;
@@ -2029,7 +2030,7 @@ cast_datetime(PyObject *value, const DcastSpec *spec,
         return res;
     }
 
-    if (dcast_rules_any(rules, DCAST_R_DATETIME_FROM_DATE)) {
+    if (dcast_rules_any(rules, DCAST_R_DATE_TO_DATETIME)) {
         int is_date = PyObject_IsInstance(value, date_cls);
         if (is_date < 0) {
             return NULL;
@@ -2052,7 +2053,7 @@ cast_datetime(PyObject *value, const DcastSpec *spec,
         }
     }
 
-    if (dcast_rules_any(rules, DCAST_R_DATETIME_FROM_TIMESTAMP) &&
+    if (dcast_rules_any(rules, DCAST_R_TIMESTAMP_TO_DATETIME) &&
         ((PyLong_Check(value) && !dcast_is_bool(value)) || PyFloat_Check(value))) {
         if (PyFloat_Check(value)) {
             double d = PyFloat_AsDouble(value);
@@ -2091,7 +2092,7 @@ cast_date(PyObject *value, const DcastSpec *spec,
         return NULL;
     }
     if (is_dt) {
-        if (dcast_rules_any(rules, DCAST_R_DATE_FROM_DATETIME)) {
+        if (dcast_rules_any(rules, DCAST_R_DATETIME_TO_DATE)) {
             return PyObject_CallMethod(value, "date", NULL);
         }
         dcast_err_set_spec(err, spec, value);
@@ -2107,7 +2108,7 @@ cast_date(PyObject *value, const DcastSpec *spec,
         return value;
     }
 
-    if (dcast_rules_any(rules, DCAST_R_DATE_FROM_STR) && PyUnicode_Check(value)) {
+    if (dcast_rules_any(rules, DCAST_R_STR_TO_DATE) && PyUnicode_Check(value)) {
         PyObject *stripped = PyObject_CallMethod(value, "strip", NULL);
         if (stripped == NULL) {
             return NULL;
@@ -2141,7 +2142,7 @@ cast_time(PyObject *value, const DcastSpec *spec,
         return value;
     }
 
-    if (dcast_rules_any(rules, DCAST_R_TIME_FROM_DATETIME)) {
+    if (dcast_rules_any(rules, DCAST_R_DATETIME_TO_TIME)) {
         int is_dt = PyObject_IsInstance(value, datetime_cls);
         if (is_dt < 0) {
             return NULL;
@@ -2151,7 +2152,7 @@ cast_time(PyObject *value, const DcastSpec *spec,
         }
     }
 
-    if (dcast_rules_any(rules, DCAST_R_TIME_FROM_STR) && PyUnicode_Check(value)) {
+    if (dcast_rules_any(rules, DCAST_R_STR_TO_TIME) && PyUnicode_Check(value)) {
         PyObject *stripped = PyObject_CallMethod(value, "strip", NULL);
         if (stripped == NULL) {
             return NULL;
@@ -2307,7 +2308,7 @@ cast_timedelta(PyObject *value, const DcastSpec *spec,
         return value;
     }
 
-    if (dcast_rules_any(rules, DCAST_R_TIMEDELTA_FROM_NUMERIC)) {
+    if (dcast_rules_any(rules, DCAST_R_NUMERIC_TO_TIMEDELTA)) {
         if ((PyLong_Check(value) && !dcast_is_bool(value)) || PyFloat_Check(value)) {
             if (PyFloat_Check(value)) {
                 double d = PyFloat_AsDouble(value);
@@ -2352,7 +2353,7 @@ cast_timedelta(PyObject *value, const DcastSpec *spec,
         }
     }
 
-    if (dcast_rules_any(rules, DCAST_R_TIMEDELTA_FROM_STR) && PyUnicode_Check(value)) {
+    if (dcast_rules_any(rules, DCAST_R_STR_TO_TIMEDELTA) && PyUnicode_Check(value)) {
         PyObject *stripped = PyObject_CallMethod(value, "strip", NULL);
         if (stripped == NULL) {
             return NULL;

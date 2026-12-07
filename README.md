@@ -1,6 +1,6 @@
 `dcast` is a lightweight Python data validation and casting library with zero external dependencies. It validates and converts values against native Python type annotations and `dataclass` definitions, keeping `validate` and `cast` strictly aligned so that validation always reflects exact castability.
 
-Instead of relying on hidden heuristics, `dcast` exposes an explicit, composable coercion rule system (`Rule`). Each conversion is an individual `IntFlag` bit (`Rule.<TARGET>_FROM_<SOURCE>`) that can be combined with bitwise operators or chosen from built-in presets (`Rule.NONE`, `Rule.BASIC`, `Rule.EXTENDED`, `Rule.UNSAFE`, `Rule.ALL`). For reusable configurations, `Caster(rules)` stores the compiled rule mask immutably in C so every `.validate()` and `.cast()` call runs with fixed, predictable behavior.
+Instead of relying on hidden heuristics, `dcast` exposes an explicit, composable coercion rule system (`Rule`). Each conversion is an individual `IntFlag` bit (`Rule.<SOURCE>_TO_<TARGET>`) that can be combined with bitwise operators or chosen from built-in presets (`Rule.NONE`, `Rule.BASIC`, `Rule.EXTENDED`, `Rule.UNSAFE`, `Rule.ALL`). For reusable configurations, `Caster(rules)` stores the compiled rule mask immutably in C so every `.validate()` and `.cast()` call runs with fixed, predictable behavior.
 
 Under the hood, `dcast` is implemented as a CPython Limited API (`Py_LIMITED_API` / `abi3`, Python 3.10+) C extension. Type annotations are compiled once into cached C specifications, and all validation and casting run directly in C using a 128-bit bitmask for rule checks—delivering low overhead and consistent cross-version compatibility without third-party dependencies.
 
@@ -55,7 +55,7 @@ user = cast(["Bob", "25", ("dev",)], User)
 
 # Strict casting with Rule.NONE (or custom rule combinations)
 cast(42, int, Rule.NONE)                             # 42
-cast(3.7, int, Rule.BASIC | Rule.INT_FROM_FLOAT_TRUNC)  # 3
+cast(3.7, int, Rule.BASIC | Rule.FLOAT_TO_INT_TRUNC)  # 3
 
 # Immutable C-level Caster with pre-configured rules
 strict_caster = Caster(Rule.NONE)
@@ -128,85 +128,86 @@ Immutable C-level validator and caster with pre-configured coercion rules.
 
 ## Coercion Rules
 
-Coercion behavior is controlled by composable `Rule` (`IntFlag`) bitflags (`Rule.<TARGET>_FROM_<SOURCE>`) and preset bitmasks (`Rule.NONE`, `Rule.BASIC`, `Rule.EXTENDED`, `Rule.UNSAFE`, `Rule.ALL`).
+Coercion behavior is controlled by composable `Rule` (`IntFlag`) bitflags (`Rule.<SOURCE>_TO_<TARGET>`) and preset bitmasks (`Rule.NONE`, `Rule.BASIC`, `Rule.EXTENDED`, `Rule.UNSAFE`, `Rule.ALL`).
 
 ### Rule Invariants
 
-- **`bool` vs `int`**: Because `bool` subclasses `int` in Python, `*_FROM_INT` and `*_FROM_NUMERIC` rules explicitly exclude `bool`. Coercing `bool` is always opt-in via `*_FROM_BOOL`.
-- **`*_FROM_ITER` exclusions**: `*_FROM_ITER` rules accept generic iterables (generators, `range`, views, etc.) **excluding `str`, `bytes`, `bytearray`, and `Mapping`**, preventing accidental string splitting or dict key iteration.
+- **`bool` vs `int`**: Because `bool` subclasses `int` in Python, `INT_TO_*` and `NUMERIC_TO_*` rules explicitly exclude `bool`. Coercing `bool` is always opt-in via `BOOL_TO_*`.
+- **`ITER_TO_*` exclusions**: `ITER_TO_*` rules accept generic iterables (generators, `range`, views, etc.) **excluding `str`, `bytes`, `bytearray`, and `Mapping`**, preventing accidental string splitting or dict key iteration.
 
 ### Rule Table
 
-All flags below are members of `Rule` (e.g., `Rule.BOOL_FROM_INT`).
+All flags below are members of `Rule` (e.g., `Rule.INT_TO_BOOL`). The **Preset** column shows the minimum preset containing each rule (`BASIC`, `EXTENDED`, or `UNSAFE`).
 
-| Target | Rule | Behavior |
+| Rule | Preset | Behavior |
 |---|---|---|
-| **bool** | `BOOL_FROM_INT` | `int` (non-`bool`) `0`/`1` → `False`/`True` |
-| | `BOOL_FROM_STR` | Trimmed ASCII case-insensitive `"true"`/`"1"` → `True`, `"false"`/`"0"` → `False` |
-| | `BOOL_FROM_ANY` *(unsafe)* | Any object via `bool(value)` |
-| **int** | `INT_FROM_BOOL` | `True` → `1`, `False` → `0` |
-| | `INT_FROM_FLOAT_EXACT` | Finite whole `float` (`3.0` → `3`; rejects `3.5`, `nan`, `inf`) |
-| | `INT_FROM_FLOAT_TRUNC` *(unsafe)* | Any finite `float` truncated toward zero (`3.7` → `3`; rejects `nan`, `inf`) |
-| | `INT_FROM_DECIMAL_EXACT` | Finite whole `Decimal` (`Decimal("3.0")` → `3`; rejects `3.5`, `NaN`, `Infinity`) |
-| | `INT_FROM_DECIMAL_TRUNC` *(unsafe)* | Any finite `Decimal` truncated toward zero (`Decimal("-3.7")` → `-3`; rejects `NaN`, `Infinity`) |
-| | `INT_FROM_STR` | Base-10 integer string via `int(s)` (trimmed) |
-| **float** | `FLOAT_FROM_INT` | `int` (non-`bool`) → `float` (rejects overflow) |
-| | `FLOAT_FROM_BOOL` | `bool` → `1.0` / `0.0` |
-| | `FLOAT_FROM_DECIMAL` | Finite `Decimal` → `float` (rejects `NaN`, `Infinity`, and overflow) |
-| | `FLOAT_FROM_STR` | Float string via `float(s)` (trimmed; accepts `"nan"`/`"inf"`) |
-| **complex** | `COMPLEX_FROM_NUMERIC` | `int` (non-`bool`), `float`, or finite `Decimal` → `complex(x, 0.0)` |
-| | `COMPLEX_FROM_BOOL` | `bool` → `1+0j` / `0+0j` |
-| | `COMPLEX_FROM_STR` | Complex string via `complex(s)` (trimmed) |
-| **str** | `STR_FROM_NUMERIC` | `int` (non-`bool`), `float`, `complex`, `Decimal` → `str(x)` |
-| | `STR_FROM_BOOL` | `bool` → `"True"` / `"False"` |
-| | `STR_FROM_BYTES` | `bytes` / `bytearray` → strict UTF-8 decode |
-| | `STR_FROM_UUID` | `UUID` → `str(x)` |
-| | `STR_FROM_ANY` *(unsafe)* | Any object via `str(value)` |
-| **bytes** | `BYTES_FROM_BYTEARRAY` | `bytearray` → `bytes` |
-| | `BYTES_FROM_MEMORYVIEW` | `memoryview` → `bytes` (rejects released views) |
-| | `BYTES_FROM_STR` | `str` → UTF-8 encode |
-| **bytearray** | `BYTEARRAY_FROM_BYTES` | `bytes` → `bytearray` |
-| | `BYTEARRAY_FROM_MEMORYVIEW` | `memoryview` → `bytearray` (rejects released views) |
-| | `BYTEARRAY_FROM_STR` | `str` → UTF-8 encode |
-| **list** | `LIST_FROM_TUPLE` | `tuple` → `list` |
-| | `LIST_FROM_SET` | `set` / `frozenset` → `list` |
-| | `LIST_FROM_ITER` | Any iterable (excl. `str`, `bytes`, `bytearray`, `Mapping`) → `list` |
-| | `LIST_FROM_STR` *(unsafe)* | `str` → `list(s)` (1-char strings) |
-| **tuple** *(var & fixed)* | `TUPLE_FROM_LIST` | `list` → `tuple` |
-| | `TUPLE_FROM_SET` | `set` / `frozenset` → `tuple` |
-| | `TUPLE_FROM_ITER` | Any iterable (excl. `str`, `bytes`, `bytearray`, `Mapping`) → `tuple` |
-| | `TUPLE_FROM_STR` *(unsafe)* | `str` → `tuple(s)` (1-char strings) |
-| **set / frozenset** | `SET_FROM_ANYSET` | `set` ↔ `frozenset` |
-| | `SET_FROM_SEQ` | `list` or `tuple` → `set` / `frozenset` |
-| | `SET_FROM_ITER` | Any iterable (excl. `str`, `bytes`, `bytearray`, `Mapping`) → `set` / `frozenset` |
-| | `SET_FROM_STR` *(unsafe)* | `str` → `set(s)` / `frozenset(s)` |
-| **dict / TypedDict** | `DICT_FROM_MAP` | Any `collections.abc.Mapping` → `dict` |
-| | `DICT_FROM_ITER` | Iterable of 2-item `tuple`/`list` pairs (excl. `str`, `bytes`, `bytearray`, `Mapping`) → `dict` |
-| **dataclass** | `DATACLASS_FROM_MAP` | `dict` or `Mapping` → dataclass (keyword fields) |
-| | `DATACLASS_FROM_SEQ` | `list` or `tuple` → dataclass (positional non-`kw_only` fields) |
-| | `DATACLASS_FROM_ITER` | Any iterable (excl. `str`, `bytes`, `bytearray`, `Mapping`) → dataclass (positional non-`kw_only` fields) |
-| **Enum** | `ENUM_FROM_VALUE` | Member value via `EnumCls(value)` (for typed enums like `IntEnum`/`StrEnum`, coerces `value` through the mixin type under active rules first) |
-| | `ENUM_FROM_NAME` | Member name string via `EnumCls[name]` |
-| **NamedTuple** | `NAMEDTUPLE_FROM_MAP` | `dict` or `Mapping` → NamedTuple (keyword fields) |
-| | `NAMEDTUPLE_FROM_SEQ` | `list` or `tuple` → NamedTuple (positional fields) |
-| | `NAMEDTUPLE_FROM_ITER` | Any iterable (excl. `str`, `bytes`, `bytearray`, `Mapping`) → NamedTuple (positional fields) |
-| **Decimal** | `DECIMAL_FROM_INT` | `int` (non-`bool`) → `Decimal(x)` |
-| | `DECIMAL_FROM_STR` | Trimmed `str` → `Decimal(s)` (accepts `"NaN"`/`"Infinity"`) |
-| | `DECIMAL_FROM_FLOAT` | Finite `float` → `Decimal(str(x))` |
-| | `DECIMAL_FROM_BOOL` | `bool` → `Decimal(1)` / `Decimal(0)` |
-| **UUID** | `UUID_FROM_STR` | Trimmed `str` → `UUID(s)` |
-| | `UUID_FROM_BYTES` | 16-byte `bytes` / `bytearray` → `UUID(bytes=...)` |
-| | `UUID_FROM_INT` | 128-bit non-negative `int` (non-`bool`) → `UUID(int=x)` |
-| **Path / PurePath** | `PATH_FROM_STR` | `str` → `Path(s)` |
-| **datetime** | `DATETIME_FROM_STR` | Trimmed ISO-8601 `str` → `datetime.fromisoformat(s)` |
-| | `DATETIME_FROM_DATE` | `date` (non-`datetime`) → naive `datetime(y, m, d)` |
-| | `DATETIME_FROM_TIMESTAMP` | Finite `int` / `float` (non-`bool`) → UTC-aware `datetime.fromtimestamp(x, tz=timezone.utc)` |
-| **date** | `DATE_FROM_STR` | Trimmed ISO-8601 `str` → `date.fromisoformat(s)` |
-| | `DATE_FROM_DATETIME` *(unsafe)* | `datetime` → `x.date()` (drops time & tz) |
-| **time** | `TIME_FROM_STR` | Trimmed ISO-8601 `str` → `time.fromisoformat(s)` |
-| | `TIME_FROM_DATETIME` *(unsafe)* | `datetime` → `x.time()` (drops date & tz) |
-| **timedelta** | `TIMEDELTA_FROM_NUMERIC` | Finite `int`, `float`, or `Decimal` (non-`bool`) seconds → `timedelta(seconds=x)` |
-| | `TIMEDELTA_FROM_STR` | Trimmed ISO-8601 duration (excl. `Y`/`M`) or finite numeric seconds `str` → `timedelta` |
+| `INT_TO_BOOL` | `BASIC` | `int` (non-`bool`) `0`/`1` → `False`/`True` |
+| `STR_TO_BOOL` | `BASIC` | Trimmed ASCII case-insensitive `"true"`/`"1"` → `True`, `"false"`/`"0"` → `False` |
+| `ANY_TO_BOOL` | `UNSAFE` | Any object via `bool(value)` |
+| `BOOL_TO_INT` | `EXTENDED` | `True` → `1`, `False` → `0` |
+| `FLOAT_TO_INT_EXACT` | `BASIC` | Finite whole `float` (`3.0` → `3`; rejects `3.5`, `nan`, `inf`) |
+| `FLOAT_TO_INT_TRUNC` | `UNSAFE` | Any finite `float` truncated toward zero (`3.7` → `3`; rejects `nan`, `inf`) |
+| `DECIMAL_TO_INT_EXACT` | `BASIC` | Finite whole `Decimal` (`Decimal("3.0")` → `3`; rejects `3.5`, `NaN`, `Infinity`) |
+| `DECIMAL_TO_INT_TRUNC` | `UNSAFE` | Any finite `Decimal` truncated toward zero (`Decimal("-3.7")` → `-3`; rejects `NaN`, `Infinity`) |
+| `STR_TO_INT` | `BASIC` | Base-10 integer string via `int(s)` (trimmed) |
+| `INT_TO_FLOAT` | `BASIC` | `int` (non-`bool`) → `float` (rejects overflow) |
+| `BOOL_TO_FLOAT` | `EXTENDED` | `bool` → `1.0` / `0.0` |
+| `DECIMAL_TO_FLOAT` | `EXTENDED` | Finite `Decimal` → `float` (rejects `NaN`, `Infinity`, and overflow) |
+| `STR_TO_FLOAT` | `BASIC` | Float string via `float(s)` (trimmed; accepts `"nan"`/`"inf"`) |
+| `NUMERIC_TO_COMPLEX` | `BASIC` | `int` (non-`bool`), `float`, or finite `Decimal` → `complex(x, 0.0)` |
+| `BOOL_TO_COMPLEX` | `EXTENDED` | `bool` → `1+0j` / `0+0j` |
+| `STR_TO_COMPLEX` | `BASIC` | Complex string via `complex(s)` (trimmed) |
+| `NUMERIC_TO_STR` | `EXTENDED` | `int` (non-`bool`), `float`, `complex`, `Decimal` → `str(x)` |
+| `BOOL_TO_STR` | `EXTENDED` | `bool` → `"True"` / `"False"` |
+| `BYTES_TO_STR` | `BASIC` | `bytes` / `bytearray` → strict UTF-8 decode |
+| `UUID_TO_STR` | `BASIC` | `UUID` → `str(x)` |
+| `ANY_TO_STR` | `UNSAFE` | Any object via `str(value)` |
+| `BYTEARRAY_TO_BYTES` | `BASIC` | `bytearray` → `bytes` |
+| `MEMORYVIEW_TO_BYTES` | `BASIC` | `memoryview` → `bytes` (rejects released views) |
+| `STR_TO_BYTES` | `BASIC` | `str` → UTF-8 encode |
+| `BYTES_TO_BYTEARRAY` | `BASIC` | `bytes` → `bytearray` |
+| `MEMORYVIEW_TO_BYTEARRAY` | `BASIC` | `memoryview` → `bytearray` (rejects released views) |
+| `STR_TO_BYTEARRAY` | `BASIC` | `str` → UTF-8 encode |
+| `TUPLE_TO_LIST` | `BASIC` | `tuple` → `list` |
+| `SET_TO_LIST` | `EXTENDED` | `set` / `frozenset` → `list` |
+| `ITER_TO_LIST` | `EXTENDED` | Any iterable (excl. `str`, `bytes`, `bytearray`, `Mapping`) → `list` |
+| `STR_TO_LIST` | `UNSAFE` | `str` → `list(s)` (1-char strings) |
+| `LIST_TO_TUPLE` | `BASIC` | `list` → `tuple` |
+| `SET_TO_TUPLE` | `EXTENDED` | `set` / `frozenset` → `tuple` |
+| `ITER_TO_TUPLE` | `EXTENDED` | Any iterable (excl. `str`, `bytes`, `bytearray`, `Mapping`) → `tuple` |
+| `STR_TO_TUPLE` | `UNSAFE` | `str` → `tuple(s)` (1-char strings) |
+| `SET_TO_FROZENSET` | `BASIC` | `set` → `frozenset` |
+| `FROZENSET_TO_SET` | `BASIC` | `frozenset` → `set` |
+| `SEQ_TO_SET` | `BASIC` | `list` or `tuple` → `set` / `frozenset` |
+| `ITER_TO_SET` | `EXTENDED` | Any iterable (excl. `str`, `bytes`, `bytearray`, `Mapping`) → `set` / `frozenset` |
+| `STR_TO_SET` | `UNSAFE` | `str` → `set(s)` / `frozenset(s)` |
+| `MAP_TO_DICT` | `BASIC` | Any `collections.abc.Mapping` → `dict` |
+| `ITER_TO_DICT` | `EXTENDED` | Iterable of 2-item `tuple`/`list` pairs (excl. `str`, `bytes`, `bytearray`, `Mapping`) → `dict` |
+| `MAP_TO_DATACLASS` | `BASIC` | `dict` or `Mapping` → dataclass (keyword fields) |
+| `SEQ_TO_DATACLASS` | `BASIC` | `list` or `tuple` → dataclass (positional non-`kw_only` fields) |
+| `ITER_TO_DATACLASS` | `EXTENDED` | Any iterable (excl. `str`, `bytes`, `bytearray`, `Mapping`) → dataclass (positional non-`kw_only` fields) |
+| `VALUE_TO_ENUM` | `BASIC` | Member value via `EnumCls(value)` (for typed enums like `IntEnum`/`StrEnum`, coerces `value` through the mixin type under active rules first) |
+| `NAME_TO_ENUM` | `EXTENDED` | Member name string via `EnumCls[name]` |
+| `MAP_TO_NAMEDTUPLE` | `BASIC` | `dict` or `Mapping` → NamedTuple (keyword fields) |
+| `SEQ_TO_NAMEDTUPLE` | `BASIC` | `list` or `tuple` → NamedTuple (positional fields) |
+| `ITER_TO_NAMEDTUPLE` | `EXTENDED` | Any iterable (excl. `str`, `bytes`, `bytearray`, `Mapping`) → NamedTuple (positional fields) |
+| `INT_TO_DECIMAL` | `BASIC` | `int` (non-`bool`) → `Decimal(x)` |
+| `STR_TO_DECIMAL` | `BASIC` | Trimmed `str` → `Decimal(s)` (accepts `"NaN"`/`"Infinity"`) |
+| `FLOAT_TO_DECIMAL` | `EXTENDED` | Finite `float` → `Decimal(str(x))` |
+| `BOOL_TO_DECIMAL` | `EXTENDED` | `bool` → `Decimal(1)` / `Decimal(0)` |
+| `STR_TO_UUID` | `BASIC` | Trimmed `str` → `UUID(s)` |
+| `BYTES_TO_UUID` | `BASIC` | 16-byte `bytes` / `bytearray` → `UUID(bytes=...)` |
+| `INT_TO_UUID` | `EXTENDED` | 128-bit non-negative `int` (non-`bool`) → `UUID(int=x)` |
+| `STR_TO_PATH` | `BASIC` | `str` → `Path(s)` |
+| `STR_TO_DATETIME` | `BASIC` | Trimmed ISO-8601 `str` → `datetime.fromisoformat(s)` |
+| `DATE_TO_DATETIME` | `EXTENDED` | `date` (non-`datetime`) → naive `datetime(y, m, d)` |
+| `TIMESTAMP_TO_DATETIME` | `EXTENDED` | Finite `int` / `float` (non-`bool`) → UTC-aware `datetime.fromtimestamp(x, tz=timezone.utc)` |
+| `STR_TO_DATE` | `BASIC` | Trimmed ISO-8601 `str` → `date.fromisoformat(s)` |
+| `DATETIME_TO_DATE` | `UNSAFE` | `datetime` → `x.date()` (drops time & tz) |
+| `STR_TO_TIME` | `BASIC` | Trimmed ISO-8601 `str` → `time.fromisoformat(s)` |
+| `DATETIME_TO_TIME` | `UNSAFE` | `datetime` → `x.time()` (drops date & tz) |
+| `NUMERIC_TO_TIMEDELTA` | `BASIC` | Finite `int`, `float`, or `Decimal` (non-`bool`) seconds → `timedelta(seconds=x)` |
+| `STR_TO_TIMEDELTA` | `BASIC` | Trimmed ISO-8601 duration (excl. `Y`/`M`) or finite numeric seconds `str` → `timedelta` |
 
 #### Policy Flags
 
@@ -217,14 +218,10 @@ All flags below are members of `Rule` (e.g., `Rule.BOOL_FROM_INT`).
 ### Rule Presets
 
 - **`Rule.NONE`** (`0`): Exact types only (strict mode).
-- **`Rule.BASIC`** *(default for `cast`)*:
-  `BOOL_FROM_INT | BOOL_FROM_STR | INT_FROM_FLOAT_EXACT | INT_FROM_DECIMAL_EXACT | INT_FROM_STR | FLOAT_FROM_INT | FLOAT_FROM_STR | COMPLEX_FROM_NUMERIC | COMPLEX_FROM_STR | STR_FROM_BYTES | STR_FROM_UUID | BYTES_FROM_BYTEARRAY | BYTES_FROM_MEMORYVIEW | BYTES_FROM_STR | BYTEARRAY_FROM_BYTES | BYTEARRAY_FROM_MEMORYVIEW | BYTEARRAY_FROM_STR | LIST_FROM_TUPLE | TUPLE_FROM_LIST | SET_FROM_ANYSET | SET_FROM_SEQ | DICT_FROM_MAP | DATACLASS_FROM_MAP | DATACLASS_FROM_SEQ | ENUM_FROM_VALUE | NAMEDTUPLE_FROM_MAP | NAMEDTUPLE_FROM_SEQ | DECIMAL_FROM_INT | DECIMAL_FROM_STR | UUID_FROM_STR | UUID_FROM_BYTES | PATH_FROM_STR | DATETIME_FROM_STR | DATE_FROM_STR | TIME_FROM_STR | TIMEDELTA_FROM_NUMERIC | TIMEDELTA_FROM_STR`
-- **`Rule.EXTENDED`**:
-  `BASIC | INT_FROM_BOOL | FLOAT_FROM_BOOL | FLOAT_FROM_DECIMAL | COMPLEX_FROM_BOOL | STR_FROM_NUMERIC | STR_FROM_BOOL | LIST_FROM_SET | LIST_FROM_ITER | TUPLE_FROM_SET | TUPLE_FROM_ITER | SET_FROM_ITER | DICT_FROM_ITER | DATACLASS_FROM_ITER | ENUM_FROM_NAME | NAMEDTUPLE_FROM_ITER | DECIMAL_FROM_FLOAT | DECIMAL_FROM_BOOL | UUID_FROM_INT | DATETIME_FROM_DATE | DATETIME_FROM_TIMESTAMP`
-- **`Rule.UNSAFE`** *(standalone category mask — does not include `BASIC` or `EXTENDED`; combine as `Rule.BASIC | Rule.UNSAFE` or `Rule.EXTENDED | Rule.UNSAFE`)*:
-  `BOOL_FROM_ANY | INT_FROM_FLOAT_TRUNC | INT_FROM_DECIMAL_TRUNC | STR_FROM_ANY | LIST_FROM_STR | TUPLE_FROM_STR | SET_FROM_STR | DATE_FROM_DATETIME | TIME_FROM_DATETIME`
-- **`Rule.ALL`** *(all defined coercion rules and policy flags)*:
-  `EXTENDED | UNSAFE | IGNORE_EXTRA_KEYS`
+- **`Rule.BASIC`** *(default for `cast`)*: All `BASIC` rules in the table above—safe, predictable coercions.
+- **`Rule.EXTENDED`**: `Rule.BASIC` plus all `EXTENDED` rules in the table above.
+- **`Rule.UNSAFE`**: Standalone category mask of all `UNSAFE` rules in the table above (does not include `BASIC` or `EXTENDED`; combine as `Rule.BASIC | Rule.UNSAFE` or `Rule.EXTENDED | Rule.UNSAFE`).
+- **`Rule.ALL`**: `Rule.EXTENDED | Rule.UNSAFE | Rule.IGNORE_EXTRA_KEYS` (all defined coercion rules and policy flags).
 
 ## Rule Precedence
 
@@ -232,28 +229,28 @@ Exact type matches always succeed before any coercion rule is consulted. When mu
 
 ### `bool`
 
-Specific rules parse `0`/`1` and `"true"`/`"false"`/`"1"`/`"0"` semantically (e.g., `"false"` → `False`, not `bool("false") == True`). Unmatched values (e.g., `2`, `"yes"`) fall through to `BOOL_FROM_ANY`.
+Specific rules parse `0`/`1` and `"true"`/`"false"`/`"1"`/`"0"` semantically (e.g., `"false"` → `False`, not `bool("false") == True`). Unmatched values (e.g., `2`, `"yes"`) fall through to `ANY_TO_BOOL`.
 
-1. `BOOL_FROM_INT` / `BOOL_FROM_STR`
-2. `BOOL_FROM_ANY`
+1. `INT_TO_BOOL` / `STR_TO_BOOL`
+2. `ANY_TO_BOOL`
 
 ### `str`
 
-`bytes` and `bytearray` decode via strict UTF-8 rather than calling `str(b"...")`. Invalid UTF-8 raises `ValidationError` and does **not** fall through to `STR_FROM_ANY`.
+`bytes` and `bytearray` decode via strict UTF-8 rather than calling `str(b"...")`. Invalid UTF-8 raises `ValidationError` and does **not** fall through to `ANY_TO_STR`.
 
-1. `STR_FROM_BYTES`
-2. `STR_FROM_ANY`
+1. `BYTES_TO_STR`
+2. `ANY_TO_STR`
 
 ### `int`
 
 Truncation is a strict superset of exact whole-number conversion, so enabling both truncates any finite `float` or `Decimal` toward zero (`3.7` → `3`).
 
-1. `INT_FROM_FLOAT_TRUNC` / `INT_FROM_DECIMAL_TRUNC`
-2. `INT_FROM_FLOAT_EXACT` / `INT_FROM_DECIMAL_EXACT`
+1. `FLOAT_TO_INT_TRUNC` / `DECIMAL_TO_INT_TRUNC`
+2. `FLOAT_TO_INT_EXACT` / `DECIMAL_TO_INT_EXACT`
 
 ### `Enum`
 
-Value lookup runs before name lookup. For typed enums with a value mixin (such as `IntEnum`, `StrEnum`, `IntFlag`), `value` is coerced through the mixin type under the active rules before `EnumCls(...)` lookup. If value coercion or lookup fails, `str` inputs fall through to `ENUM_FROM_NAME`.
+Value lookup runs before name lookup. For typed enums with a value mixin (such as `IntEnum`, `StrEnum`, `IntFlag`), `value` is coerced through the mixin type under the active rules before `EnumCls(...)` lookup. If value coercion or lookup fails, `str` inputs fall through to `NAME_TO_ENUM`.
 
-1. `ENUM_FROM_VALUE`
-2. `ENUM_FROM_NAME`
+1. `VALUE_TO_ENUM`
+2. `NAME_TO_ENUM`

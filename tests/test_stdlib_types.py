@@ -46,15 +46,15 @@ def test_decimal():
     _assert_aligned("", Decimal, Rule.BASIC, False)
 
     # EXTENDED: finite float via Decimal(str(x)) and bool
-    assert cast(0.1, Decimal, Rule.DECIMAL_FROM_FLOAT) == Decimal("0.1")
+    assert cast(0.1, Decimal, Rule.FLOAT_TO_DECIMAL) == Decimal("0.1")
     assert cast(0.1, Decimal, Rule.EXTENDED) == Decimal("0.1")
     _assert_aligned(float("nan"), Decimal, Rule.EXTENDED, False)
     _assert_aligned(float("inf"), Decimal, Rule.EXTENDED, False)
     _assert_aligned(float("-inf"), Decimal, Rule.EXTENDED, False)
 
-    assert cast(True, Decimal, Rule.DECIMAL_FROM_BOOL) == Decimal(1)
-    assert cast(False, Decimal, Rule.DECIMAL_FROM_BOOL) == Decimal(0)
-    _assert_aligned(True, Decimal, Rule.DECIMAL_FROM_INT, False)
+    assert cast(True, Decimal, Rule.BOOL_TO_DECIMAL) == Decimal(1)
+    assert cast(False, Decimal, Rule.BOOL_TO_DECIMAL) == Decimal(0)
+    _assert_aligned(True, Decimal, Rule.INT_TO_DECIMAL, False)
 
 
 def test_uuid():
@@ -74,7 +74,7 @@ def test_uuid():
     _assert_aligned(u.int, UUID, Rule.BASIC, False)
 
     # EXTENDED: 128-bit non-negative int (excluding bool)
-    assert cast(u.int, UUID, Rule.UUID_FROM_INT) == u
+    assert cast(u.int, UUID, Rule.INT_TO_UUID) == u
     assert cast(0, UUID, Rule.EXTENDED) == UUID(int=0)
     _assert_aligned(-1, UUID, Rule.EXTENDED, False)
     _assert_aligned(1 << 128, UUID, Rule.EXTENDED, False)
@@ -114,8 +114,8 @@ def test_datetime():
     _assert_aligned(0, datetime, Rule.BASIC, False)
 
     # EXTENDED: date -> midnight datetime, timestamp -> UTC datetime
-    assert cast(d, datetime, Rule.DATETIME_FROM_DATE) == datetime(2026, 12, 4, 0, 0)
-    assert cast(0, datetime, Rule.DATETIME_FROM_TIMESTAMP) == datetime(
+    assert cast(d, datetime, Rule.DATE_TO_DATETIME) == datetime(2026, 12, 4, 0, 0)
+    assert cast(0, datetime, Rule.TIMESTAMP_TO_DATETIME) == datetime(
         1970, 1, 1, 0, 0, tzinfo=timezone.utc
     )
     assert cast(1.5, datetime, Rule.EXTENDED) == datetime(
@@ -141,9 +141,9 @@ def test_date():
     assert cast(" 2026-12-04 ", date) == d
     _assert_aligned("not-a-date", date, Rule.BASIC, False)
 
-    # UNSAFE: DATE_FROM_DATETIME (drops time & tz)
+    # UNSAFE: DATETIME_TO_DATE (drops time & tz)
     _assert_aligned(dt, date, Rule.EXTENDED, False)
-    assert cast(dt, date, Rule.DATE_FROM_DATETIME) == d
+    assert cast(dt, date, Rule.DATETIME_TO_DATE) == d
     assert cast(dt, date, Rule.UNSAFE) == d
 
 
@@ -157,7 +157,7 @@ def test_time():
     assert cast(" 15:30:45 ", time) == t
     _assert_aligned("99:99:99", time, Rule.BASIC, False)
 
-    # UNSAFE: TIME_FROM_DATETIME (drops date & tz)
+    # UNSAFE: DATETIME_TO_TIME (drops date & tz)
     _assert_aligned(dt, time, Rule.EXTENDED, False)
     assert cast(dt, time, Rule.UNSAFE) == t
 
@@ -209,29 +209,29 @@ def test_stdlib_in_dataclass():
 
 
 def test_decimal_outbound_rules():
-    # INT_FROM_DECIMAL_EXACT
-    assert cast(Decimal("3.0"), int, Rule.INT_FROM_DECIMAL_EXACT) == 3
-    assert cast(Decimal("-0.0"), int, Rule.INT_FROM_DECIMAL_EXACT) == 0
-    assert cast(Decimal("1e30"), int, Rule.INT_FROM_DECIMAL_EXACT) == 10**30
+    # DECIMAL_TO_INT_EXACT
+    assert cast(Decimal("3.0"), int, Rule.DECIMAL_TO_INT_EXACT) == 3
+    assert cast(Decimal("-0.0"), int, Rule.DECIMAL_TO_INT_EXACT) == 0
+    assert cast(Decimal("1e30"), int, Rule.DECIMAL_TO_INT_EXACT) == 10**30
     for bad in (Decimal("3.5"), Decimal("NaN"), Decimal("sNaN"), Decimal("Infinity")):
         with pytest.raises(ValidationError):
-            cast(bad, int, Rule.INT_FROM_DECIMAL_EXACT)
+            cast(bad, int, Rule.DECIMAL_TO_INT_EXACT)
 
-    # INT_FROM_DECIMAL_TRUNC + precedence over EXACT
-    assert cast(Decimal("3.7"), int, Rule.INT_FROM_DECIMAL_TRUNC) == 3
-    assert cast(Decimal("-3.7"), int, Rule.INT_FROM_DECIMAL_TRUNC) == -3
+    # DECIMAL_TO_INT_TRUNC + precedence over EXACT
+    assert cast(Decimal("3.7"), int, Rule.DECIMAL_TO_INT_TRUNC) == 3
+    assert cast(Decimal("-3.7"), int, Rule.DECIMAL_TO_INT_TRUNC) == -3
     assert cast(
         Decimal("3.7"),
         int,
-        Rule.INT_FROM_DECIMAL_EXACT | Rule.INT_FROM_DECIMAL_TRUNC,
+        Rule.DECIMAL_TO_INT_EXACT | Rule.DECIMAL_TO_INT_TRUNC,
     ) == 3
     for bad in (Decimal("NaN"), Decimal("sNaN"), Decimal("Infinity"), Decimal("-Infinity")):
         with pytest.raises(ValidationError):
-            cast(bad, int, Rule.INT_FROM_DECIMAL_TRUNC)
+            cast(bad, int, Rule.DECIMAL_TO_INT_TRUNC)
 
-    # FLOAT_FROM_DECIMAL
-    assert cast(Decimal("2.5"), float, Rule.FLOAT_FROM_DECIMAL) == 2.5
-    assert cast(Decimal("-0"), float, Rule.FLOAT_FROM_DECIMAL) == 0.0
+    # DECIMAL_TO_FLOAT
+    assert cast(Decimal("2.5"), float, Rule.DECIMAL_TO_FLOAT) == 2.5
+    assert cast(Decimal("-0"), float, Rule.DECIMAL_TO_FLOAT) == 0.0
     for bad in (
         Decimal("NaN"),
         Decimal("sNaN"),
@@ -239,35 +239,35 @@ def test_decimal_outbound_rules():
         Decimal("1e400"),
     ):
         with pytest.raises(ValidationError):
-            cast(bad, float, Rule.FLOAT_FROM_DECIMAL)
+            cast(bad, float, Rule.DECIMAL_TO_FLOAT)
 
-    # STR_FROM_NUMERIC includes Decimal
-    assert cast(Decimal("12.30"), str, Rule.STR_FROM_NUMERIC) == "12.30"
-    assert Caster(Rule.STR_FROM_NUMERIC).validate(Decimal("12.30"), str) is True
+    # NUMERIC_TO_STR includes Decimal
+    assert cast(Decimal("12.30"), str, Rule.NUMERIC_TO_STR) == "12.30"
+    assert Caster(Rule.NUMERIC_TO_STR).validate(Decimal("12.30"), str) is True
 
-    # COMPLEX_FROM_NUMERIC & TIMEDELTA_FROM_NUMERIC accept finite Decimal
-    assert cast(Decimal("2.5"), complex, Rule.COMPLEX_FROM_NUMERIC) == 2.5 + 0j
-    assert cast(Decimal("1.5"), timedelta, Rule.TIMEDELTA_FROM_NUMERIC) == timedelta(seconds=1.5)
+    # NUMERIC_TO_COMPLEX & NUMERIC_TO_TIMEDELTA accept finite Decimal
+    assert cast(Decimal("2.5"), complex, Rule.NUMERIC_TO_COMPLEX) == 2.5 + 0j
+    assert cast(Decimal("1.5"), timedelta, Rule.NUMERIC_TO_TIMEDELTA) == timedelta(seconds=1.5)
     for bad in (Decimal("NaN"), Decimal("Infinity"), Decimal("1e400")):
         with pytest.raises(ValidationError):
-            cast(bad, complex, Rule.COMPLEX_FROM_NUMERIC)
+            cast(bad, complex, Rule.NUMERIC_TO_COMPLEX)
         with pytest.raises(ValidationError):
-            cast(bad, timedelta, Rule.TIMEDELTA_FROM_NUMERIC)
+            cast(bad, timedelta, Rule.NUMERIC_TO_TIMEDELTA)
 
 
-def test_str_from_uuid_and_memoryview_rules():
+def test_uuid_to_str_and_memoryview_rules():
     u = UUID("12345678-1234-5678-1234-567812345678")
-    assert cast(u, str, Rule.STR_FROM_UUID) == "12345678-1234-5678-1234-567812345678"
+    assert cast(u, str, Rule.UUID_TO_STR) == "12345678-1234-5678-1234-567812345678"
     with pytest.raises(ValidationError):
         cast(u, str, Rule.NONE)
-    assert Caster(Rule.STR_FROM_UUID).validate(u, str) is True
+    assert Caster(Rule.UUID_TO_STR).validate(u, str) is True
 
     # memoryview -> bytes / bytearray
     mv = memoryview(b"hello")
-    assert cast(mv, bytes, Rule.BYTES_FROM_MEMORYVIEW) == b"hello"
-    assert cast(mv, bytearray, Rule.BYTEARRAY_FROM_MEMORYVIEW) == bytearray(b"hello")
-    assert Caster(Rule.BYTES_FROM_MEMORYVIEW).validate(mv, bytes) is True
-    assert Caster(Rule.BYTEARRAY_FROM_MEMORYVIEW).validate(mv, bytearray) is True
+    assert cast(mv, bytes, Rule.MEMORYVIEW_TO_BYTES) == b"hello"
+    assert cast(mv, bytearray, Rule.MEMORYVIEW_TO_BYTEARRAY) == bytearray(b"hello")
+    assert Caster(Rule.MEMORYVIEW_TO_BYTES).validate(mv, bytes) is True
+    assert Caster(Rule.MEMORYVIEW_TO_BYTEARRAY).validate(mv, bytearray) is True
     with pytest.raises(ValidationError):
         cast(mv, bytes, Rule.NONE)
     with pytest.raises(ValidationError):
@@ -276,34 +276,34 @@ def test_str_from_uuid_and_memoryview_rules():
     # Released memoryview rejected cleanly
     mv.release()
     with pytest.raises(ValidationError):
-        cast(mv, bytes, Rule.BYTES_FROM_MEMORYVIEW)
+        cast(mv, bytes, Rule.MEMORYVIEW_TO_BYTES)
     with pytest.raises(ValidationError):
-        cast(mv, bytearray, Rule.BYTEARRAY_FROM_MEMORYVIEW)
+        cast(mv, bytearray, Rule.MEMORYVIEW_TO_BYTEARRAY)
 
 
-def test_time_from_datetime_and_timedelta_from_str():
-    # TIME_FROM_DATETIME uses x.time() (drops date & tz)
+def test_datetime_to_time_and_str_to_timedelta():
+    # DATETIME_TO_TIME uses x.time() (drops date & tz)
     dt = datetime(2025, 5, 1, 14, 30, 15, tzinfo=timezone.utc)
-    t = cast(dt, time, Rule.TIME_FROM_DATETIME)
+    t = cast(dt, time, Rule.DATETIME_TO_TIME)
     assert t == time(14, 30, 15)
     assert t.tzinfo is None
     with pytest.raises(ValidationError):
         cast(dt, time, Rule.NONE)
-    assert Caster(Rule.TIME_FROM_DATETIME).validate(dt, time) is True
+    assert Caster(Rule.DATETIME_TO_TIME).validate(dt, time) is True
 
-    # TIMEDELTA_FROM_STR: ISO-8601 durations + numeric seconds strings
-    assert cast("PT1H30M", timedelta, Rule.TIMEDELTA_FROM_STR) == timedelta(
+    # STR_TO_TIMEDELTA: ISO-8601 durations + numeric seconds strings
+    assert cast("PT1H30M", timedelta, Rule.STR_TO_TIMEDELTA) == timedelta(
         hours=1, minutes=30
     )
-    assert cast("  P2DT3H4M5.5S  ", timedelta, Rule.TIMEDELTA_FROM_STR) == timedelta(
+    assert cast("  P2DT3H4M5.5S  ", timedelta, Rule.STR_TO_TIMEDELTA) == timedelta(
         days=2, hours=3, minutes=4, seconds=5.5
     )
-    assert cast("-PT10S", timedelta, Rule.TIMEDELTA_FROM_STR) == timedelta(seconds=-10)
-    assert cast("P1W", timedelta, Rule.TIMEDELTA_FROM_STR) == timedelta(weeks=1)
-    assert cast("pt2,5s", timedelta, Rule.TIMEDELTA_FROM_STR) == timedelta(seconds=2.5)
-    assert cast("30", timedelta, Rule.TIMEDELTA_FROM_STR) == timedelta(seconds=30)
-    assert cast(" -1.5 ", timedelta, Rule.TIMEDELTA_FROM_STR) == timedelta(seconds=-1.5)
-    assert Caster(Rule.TIMEDELTA_FROM_STR).validate("PT5M", timedelta) is True
+    assert cast("-PT10S", timedelta, Rule.STR_TO_TIMEDELTA) == timedelta(seconds=-10)
+    assert cast("P1W", timedelta, Rule.STR_TO_TIMEDELTA) == timedelta(weeks=1)
+    assert cast("pt2,5s", timedelta, Rule.STR_TO_TIMEDELTA) == timedelta(seconds=2.5)
+    assert cast("30", timedelta, Rule.STR_TO_TIMEDELTA) == timedelta(seconds=30)
+    assert cast(" -1.5 ", timedelta, Rule.STR_TO_TIMEDELTA) == timedelta(seconds=-1.5)
+    assert Caster(Rule.STR_TO_TIMEDELTA).validate("PT5M", timedelta) is True
 
     for bad in (
         "",
@@ -322,5 +322,5 @@ def test_time_from_datetime_and_timedelta_from_str():
         "not-a-duration",
     ):
         with pytest.raises(ValidationError):
-            cast(bad, timedelta, Rule.TIMEDELTA_FROM_STR)
+            cast(bad, timedelta, Rule.STR_TO_TIMEDELTA)
 

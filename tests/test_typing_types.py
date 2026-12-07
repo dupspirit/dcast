@@ -150,35 +150,35 @@ def test_enum():
     _assert_aligned(Status.OK, Status, Rule.NONE, True)
     _assert_aligned(200, Status, Rule.NONE, False)
 
-    # ENUM_FROM_VALUE (in BASIC)
+    # VALUE_TO_ENUM (in BASIC)
     assert cast("red", Color) is Color.RED
     assert cast(200, Status) is Status.OK
     assert cast(1, Perm) is Perm.READ
     _assert_aligned("RED", Color, Rule.BASIC, False)
     _assert_aligned("unknown", Color, Rule.BASIC, False)
 
-    # Typed Enum value coercion via mixin spec under ENUM_FROM_VALUE
-    assert cast("200", Status, Rule.ENUM_FROM_VALUE | Rule.INT_FROM_STR) is Status.OK
-    assert cast(200.0, Status, Rule.ENUM_FROM_VALUE | Rule.INT_FROM_FLOAT_EXACT) is Status.OK
-    _assert_aligned("200", Status, Rule.ENUM_FROM_VALUE, False)
+    # Typed Enum value coercion via mixin spec under VALUE_TO_ENUM
+    assert cast("200", Status, Rule.VALUE_TO_ENUM | Rule.STR_TO_INT) is Status.OK
+    assert cast(200.0, Status, Rule.VALUE_TO_ENUM | Rule.FLOAT_TO_INT_EXACT) is Status.OK
+    _assert_aligned("200", Status, Rule.VALUE_TO_ENUM, False)
     # bool vs int invariant preserved on IntEnum
     class Bit(IntEnum):
         OFF = 0
         ON = 1
 
-    _assert_aligned(True, Bit, Rule.ENUM_FROM_VALUE, False)
-    assert cast(True, Bit, Rule.ENUM_FROM_VALUE | Rule.INT_FROM_BOOL) is Bit.ON
-    # String non-int still falls through to ENUM_FROM_NAME
-    assert cast("OK", Status, Rule.ENUM_FROM_VALUE | Rule.ENUM_FROM_NAME | Rule.INT_FROM_STR) is Status.OK
+    _assert_aligned(True, Bit, Rule.VALUE_TO_ENUM, False)
+    assert cast(True, Bit, Rule.VALUE_TO_ENUM | Rule.BOOL_TO_INT) is Bit.ON
+    # String non-int still falls through to NAME_TO_ENUM
+    assert cast("OK", Status, Rule.VALUE_TO_ENUM | Rule.NAME_TO_ENUM | Rule.STR_TO_INT) is Status.OK
 
-    # ENUM_FROM_NAME (in EXTENDED)
-    assert cast("RED", Color, Rule.ENUM_FROM_NAME) is Color.RED
+    # NAME_TO_ENUM (in EXTENDED)
+    assert cast("RED", Color, Rule.NAME_TO_ENUM) is Color.RED
     assert cast("OK", Status, Rule.EXTENDED) is Status.OK
-    _assert_aligned("red", Color, Rule.ENUM_FROM_NAME, False)
-    _assert_aligned(123, Color, Rule.ENUM_FROM_NAME, False)
+    _assert_aligned("red", Color, Rule.NAME_TO_ENUM, False)
+    _assert_aligned(123, Color, Rule.NAME_TO_ENUM, False)
 
-    # Precedence: ENUM_FROM_VALUE runs before ENUM_FROM_NAME
-    assert cast("A", Overlap, Rule.ENUM_FROM_VALUE | Rule.ENUM_FROM_NAME) is Overlap.B
+    # Precedence: VALUE_TO_ENUM runs before NAME_TO_ENUM
+    assert cast("A", Overlap, Rule.VALUE_TO_ENUM | Rule.NAME_TO_ENUM) is Overlap.B
     assert cast("RED", Color, Rule.EXTENDED) is Color.RED
 
     # default= validation
@@ -211,7 +211,7 @@ def test_typeddict():
         "age": 25,
     }
 
-    # DICT_FROM_ITER (in EXTENDED)
+    # ITER_TO_DICT (in EXTENDED)
     assert cast([("name", "Eve"), ("age", "20")], UserTD, Rule.EXTENDED) == {
         "name": "Eve",
         "age": 20,
@@ -259,23 +259,23 @@ def test_namedtuple():
     # Existing instance with coercible field rebuilds instance
     assert cast(Coord("1", "2"), Coord) == Coord(1, 2)
 
-    # NAMEDTUPLE_FROM_SEQ (in BASIC)
+    # SEQ_TO_NAMEDTUPLE (in BASIC)
     assert cast([1, "2"], Coord) == Coord(1, 2)
     assert cast(("3",), Coord) == Coord(3, 0)
     _assert_aligned((1, 2, 3), Coord, Rule.BASIC, False)
     _assert_aligned((), Coord, Rule.BASIC, False)
 
-    # NAMEDTUPLE_FROM_MAP (in BASIC)
+    # MAP_TO_NAMEDTUPLE (in BASIC)
     assert cast({"x": "5"}, Coord) == Coord(5, 0)
     assert cast(MappingProxyType({"x": "5", "y": "6"}), Coord) == Coord(5, 6)
     _assert_aligned({"y": 6}, Coord, Rule.BASIC, False)
 
-    # NAMEDTUPLE_FROM_ITER (in EXTENDED) + exclusions
+    # ITER_TO_NAMEDTUPLE (in EXTENDED) + exclusions
     assert cast((str(i) for i in (7, 8)), Coord, Rule.EXTENDED) == Coord(7, 8)
     _assert_aligned((i for i in (7, 8)), Coord, Rule.BASIC, False)
     for bad in ("12", b"12", bytearray(b"12"), {"x": 1}):
         with pytest.raises(ValidationError):
-            cast(bad, Coord, Rule.NAMEDTUPLE_FROM_ITER)
+            cast(bad, Coord, Rule.ITER_TO_NAMEDTUPLE)
 
     # collections.namedtuple (untyped fields default to Any)
     assert cast([1], LegacyPair) == LegacyPair(1, 10)
@@ -324,7 +324,7 @@ def test_ignore_extra_keys_rule_and_precedence():
     _assert_aligned(
         [("name", "Eve"), ("age", "20"), ("extra", 1)],
         UserTD,
-        Rule.BASIC | Rule.DICT_FROM_ITER,
+        Rule.BASIC | Rule.ITER_TO_DICT,
         False,
     )
 
