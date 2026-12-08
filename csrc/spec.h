@@ -33,9 +33,29 @@ typedef enum {
     SPEC_DATE,
     SPEC_TIME,
     SPEC_TIMEDELTA,
+    SPEC_CONSTRAINED,
 } SpecKind;
 
 struct DcastSpec;
+
+typedef struct {
+    PyObject *fn;
+    PyObject *src;
+} DcastPattern;
+
+typedef struct {
+    struct DcastSpec *inner;
+    Py_ssize_t min_len;
+    Py_ssize_t max_len;
+    PyObject *gt;
+    PyObject *ge;
+    PyObject *lt;
+    PyObject *le;
+    DcastPattern *patterns;
+    Py_ssize_t pattern_count;
+    PyObject **predicates;
+    Py_ssize_t pred_count;
+} DcastConstrained;
 
 typedef struct {
     PyObject *name;
@@ -106,6 +126,7 @@ typedef struct DcastSpec {
             PyObject *aux1;  /* date_cls for SPEC_DATETIME; datetime_cls for SPEC_DATE */
             PyObject *aux2;  /* (utc_epoch, timedelta_cls) for SPEC_DATETIME */
         } stdlib;
+        DcastConstrained constrained;
     } data;
 } DcastSpec;
 
@@ -135,5 +156,6 @@ PyObject *dcast_py_spec_typeddict_set_fields(PyObject *self, PyObject *args);
 PyObject *dcast_py_spec_namedtuple_new(PyObject *self, PyObject *arg);
 PyObject *dcast_py_spec_namedtuple_set_fields(PyObject *self, PyObject *args);
 PyObject *dcast_py_spec_stdlib(PyObject *self, PyObject *args);
+PyObject *dcast_py_spec_constrained(PyObject *self, PyObject *args);
 
 #endif /* DCAST_SPEC_H */

@@ -54,6 +54,8 @@ static PyMethodDef dcast_methods[] = {
      "Populate fields on a NamedTuple Spec."},
     {"spec_stdlib", dcast_py_spec_stdlib, METH_VARARGS,
      "Create a stdlib primitive Spec."},
+    {"spec_constrained", dcast_py_spec_constrained, METH_VARARGS,
+     "Create a constrained Spec."},
     {NULL, NULL, 0, NULL},
 };
 

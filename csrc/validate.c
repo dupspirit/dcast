@@ -1,6 +1,7 @@
 #include "validate.h"
 
 #include "cast.h"
+#include "constraints.h"
 
 static int validate_strict(PyObject *obj, const DcastSpec *spec);
 
@@ -376,6 +377,15 @@ validate_strict(PyObject *obj, const DcastSpec *spec)
             } else {
                 int is_dt = PyObject_IsInstance(obj, spec->data.stdlib.aux1);
                 result = (is_dt < 0) ? -1 : !is_dt;
+            }
+            break;
+        }
+        case SPEC_CONSTRAINED: {
+            int inner_ok = validate_strict(obj, spec->data.constrained.inner);
+            if (inner_ok <= 0) {
+                result = inner_ok;
+            } else {
+                result = dcast_check_constraints(obj, spec, NULL);
             }
             break;
         }

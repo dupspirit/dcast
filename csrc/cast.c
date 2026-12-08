@@ -1,4 +1,5 @@
 #include "cast_internal.h"
+#include "constraints.h"
 #include "validate.h"
 
 #include <math.h>
@@ -259,6 +260,19 @@ dcast_cast_spec(PyObject *obj, const DcastSpec *spec,
         case SPEC_TIMEDELTA:
             result = dcast_cast_timedelta(obj, spec, rules, err);
             break;
+        case SPEC_CONSTRAINED: {
+            PyObject *val = dcast_cast_spec(obj, spec->data.constrained.inner, rules, err);
+            if (val != NULL) {
+                int ok = dcast_check_constraints(val, spec, err);
+                if (ok == 1) {
+                    result = val;
+                } else {
+                    Py_DECREF(val);
+                    result = NULL;
+                }
+            }
+            break;
+        }
     }
 
     Py_LeaveRecursiveCall();

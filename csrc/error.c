@@ -289,6 +289,8 @@ format_spec_name(const DcastSpec *spec, int depth)
             PyErr_Clear();
             return PyUnicode_FromString("value");
         }
+        case SPEC_CONSTRAINED:
+            return format_spec_name(spec->data.constrained.inner, depth + 1);
     }
     return PyUnicode_FromString("value");
 }

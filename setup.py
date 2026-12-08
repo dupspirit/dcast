@@ -6,6 +6,7 @@ ext_modules = [
         sources=[
             "csrc/module.c",
             "csrc/spec.c",
+            "csrc/constraints.c",
             "csrc/rules.c",
             "csrc/error.c",
             "csrc/validate.c",

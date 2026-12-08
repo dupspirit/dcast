@@ -14,6 +14,16 @@ from dcast._core import (
     set_rule_type,
     validate,
 )
+from dcast.constraints import (
+    Ge,
+    Gt,
+    Le,
+    Lt,
+    MaxLen,
+    MinLen,
+    Pattern,
+    Predicate,
+)
 from dcast.spec import compile_spec
 
 try:
@@ -26,4 +36,19 @@ Rule = IntFlag("Rule", _RULE_DEFS)
 set_compiler(compile_spec)
 set_rule_type(Rule)
 
-__all__ = ["__version__", "Caster", "Rule", "ValidationError", "validate", "cast"]
+__all__ = [
+    "__version__",
+    "Caster",
+    "Rule",
+    "ValidationError",
+    "MinLen",
+    "MaxLen",
+    "Gt",
+    "Ge",
+    "Lt",
+    "Le",
+    "Pattern",
+    "Predicate",
+    "validate",
+    "cast",
+]

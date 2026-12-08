@@ -1,5 +1,7 @@
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 from enum import IntFlag
+import re
 from typing import Any, TypeVar, overload
 
 __version__: str
@@ -10,6 +12,62 @@ RulesInput = Rule | Iterable[Rule]
 
 
 class ValidationError(ValueError): ...
+
+
+@dataclass(frozen=True, slots=True)
+class MinLen:
+    """Require len(value) >= min_length."""
+
+    min_length: int
+
+
+@dataclass(frozen=True, slots=True)
+class MaxLen:
+    """Require len(value) <= max_length."""
+
+    max_length: int
+
+
+@dataclass(frozen=True, slots=True)
+class Gt:
+    """Require value > gt."""
+
+    gt: Any
+
+
+@dataclass(frozen=True, slots=True)
+class Ge:
+    """Require value >= ge."""
+
+    ge: Any
+
+
+@dataclass(frozen=True, slots=True)
+class Lt:
+    """Require value < lt."""
+
+    lt: Any
+
+
+@dataclass(frozen=True, slots=True)
+class Le:
+    """Require value <= le."""
+
+    le: Any
+
+
+@dataclass(frozen=True, slots=True)
+class Pattern:
+    """Require re.search(pattern, value) to match."""
+
+    pattern: str | bytes | re.Pattern[Any]
+
+
+@dataclass(frozen=True, slots=True)
+class Predicate:
+    """Require bool(func(value)) to be True."""
+
+    func: Callable[[Any], Any]
 
 
 class Rule(IntFlag):

@@ -21,6 +21,7 @@ from typing import (
 )
 
 from dcast import _core
+from dcast.constraints import extract_constraints
 
 _SPEC_ANY = _core.spec_primitive(_core.SPEC_ANY)
 _SPEC_NONE = _core.spec_primitive(_core.SPEC_NONE)
@@ -57,6 +58,18 @@ def _is_namedtuple_type(typ: Any) -> bool:
     return isinstance(fields, tuple) and all(isinstance(f, str) for f in fields)
 
 
+def _wrap_constrained(
+    inner_spec: _core.Spec, metadata: list[Any], inner_type: Any
+) -> _core.Spec:
+    extracted = extract_constraints(metadata, inner_type)
+    if extracted is None:
+        return inner_spec
+    min_len, max_len, gt, ge, lt, le, patterns, predicates = extracted
+    return _core.spec_constrained(
+        inner_spec, min_len, max_len, gt, ge, lt, le, patterns, predicates
+    )
+
+
 def _compile_dataclass(typ: type, compiling: dict[type, _core.Spec]) -> _core.Spec:
     if typ in compiling:
         return compiling[typ]
@@ -64,7 +77,7 @@ def _compile_dataclass(typ: type, compiling: dict[type, _core.Spec]) -> _core.Sp
     spec = _core.spec_dataclass_new(typ)
     compiling[typ] = spec
     try:
-        hints = get_type_hints(typ)
+        hints = get_type_hints(typ, include_extras=True)
         field_entries = []
         for field in dataclasses.fields(typ):
             if not field.init:
@@ -117,6 +130,7 @@ def _compile_typeddict(typ: type, compiling: dict[type, _core.Spec]) -> _core.Sp
         for key in all_keys:
             field_type = hints.get(key, Any)
             is_required = key in required_keys
+            ann_meta: list[Any] = []
             while True:
                 origin = get_origin(field_type)
                 if (_REQUIRED is not None and origin is _REQUIRED) or (
@@ -133,10 +147,16 @@ def _compile_typeddict(typ: type, compiling: dict[type, _core.Spec]) -> _core.Sp
                     field_type = req_args[0] if req_args else Any
                 elif origin is Annotated:
                     ann_args = get_args(field_type)
-                    field_type = ann_args[0] if ann_args else Any
+                    if ann_args:
+                        ann_meta = list(ann_args[1:]) + ann_meta
+                        field_type = ann_args[0]
+                    else:
+                        field_type = Any
                 else:
                     break
             field_spec = compile_spec(field_type, compiling)
+            if ann_meta:
+                field_spec = _wrap_constrained(field_spec, ann_meta, field_type)
             field_entries.append((key, field_spec, is_required))
         _core.spec_typeddict_set_fields(spec, tuple(field_entries))
     finally:
@@ -151,7 +171,7 @@ def _compile_namedtuple(typ: type, compiling: dict[type, _core.Spec]) -> _core.S
     spec = _core.spec_namedtuple_new(typ)
     compiling[typ] = spec
     try:
-        hints = get_type_hints(typ)
+        hints = get_type_hints(typ, include_extras=True)
         defaults = getattr(typ, "_field_defaults", {})
         field_entries = []
         for name in typ._fields:
@@ -259,7 +279,16 @@ def compile_spec(typ: Any, _compiling: dict[type, _core.Spec] | None = None) -> 
     if origin is Annotated:
         if not args:
             raise TypeError(f"Unsupported type: {typ!r}")
-        return compile_spec(args[0], _compiling)
+        inner_type = args[0]
+        metadata = list(args[1:])
+        while get_origin(inner_type) is Annotated:
+            inner_args = get_args(inner_type)
+            if not inner_args:
+                raise TypeError(f"Unsupported type: {typ!r}")
+            metadata = list(inner_args[1:]) + metadata
+            inner_type = inner_args[0]
+        inner_spec = compile_spec(inner_type, _compiling)
+        return _wrap_constrained(inner_spec, metadata, inner_type)
 
     if origin is Literal:
         if not args:

@@ -119,13 +119,44 @@ Immutable C-level validator and caster with pre-configured coercion rules.
 
 `dcast` supports the following native Python types and type annotations:
 
-- **Special**: `Any` / `object` (accepts any object unchanged), `None` / `NoneType` (accepts `None` only), `Annotated[T, ...]` (unwraps metadata), `NewType` (unwraps to supertype), `Literal[...]` (exact type and value match).
+- **Special**: `Any` / `object` (accepts any object unchanged), `None` / `NoneType` (accepts `None` only), `Annotated[T, ...]` (supports value constraints below; ignores unknown metadata), `NewType` (unwraps to supertype), `Literal[...]` (exact type and value match).
 - **Primitives**: `bool`, `int`, `float`, `complex`, `str`, `bytes`, `bytearray`.
 - **Stdlib Primitives**: `decimal.Decimal`, `uuid.UUID`, `pathlib.Path` / `PurePath`, `datetime.datetime`, `datetime.date`, `datetime.time`, `datetime.timedelta`.
 - **Collections**: `list` / `list[T]`, `tuple` / `tuple[T, ...]` / `tuple[T1, T2]` / `tuple[()]`, `set` / `set[T]`, `frozenset` / `frozenset[T]`, `dict` / `dict[K, V]`.
 - **Composite**: `Union` / `Optional` / `|` (runs an exact `Rule.NONE` pass across all branches first, then falls back to declared order with active rules), `Enum` (including `IntEnum`, `StrEnum`, `Flag`, `IntFlag`), `TypedDict` (including `total=False`, `Required` / `NotRequired`, and recursive definitions), `NamedTuple` (both `typing.NamedTuple` and `collections.namedtuple`, including defaults and recursive definitions), and `dataclass` (including defaults, `kw_only` fields, and recursive definitions).
 
 `validate` and `cast` are strictly aligned: `validate(obj, typ, rules)` always matches `cast(obj, typ, rules)` (with defaults `Rule.NONE` and `Rule.BASIC`, respectively), and `caster.validate(obj, typ)` always matches `caster.cast(obj, typ)`.
+
+## Value Constraints (`Annotated`)
+
+Per-field or reusable value constraints can be attached with `typing.Annotated` without changing coercion `Rule`s. Constraints are checked in C after type validation/coercion, and unknown metadata in `Annotated` is ignored.
+
+```python
+from dataclasses import dataclass
+from typing import Annotated
+from dcast import MinLen, MaxLen, Gt, Pattern, Predicate, cast
+
+NonEmptyStr = Annotated[str, MinLen(1)]
+NonBlankStr = Annotated[str, Predicate(str.strip)]
+
+@dataclass
+class DataEventUpsert:
+    entityName: NonEmptyStr
+    limit: Annotated[int, Gt(0)] = 100
+    slug: Annotated[str, MinLen(2), MaxLen(32), Pattern(r"^[a-z0-9-]+$")] = "default"
+
+cast({"entityName": "order", "limit": "10"}, DataEventUpsert)
+cast({"entityName": ""}, DataEventUpsert)  # raises ValidationError
+```
+
+| Constraint | Behavior |
+|---|---|
+| `MinLen(n)` / `MaxLen(n)` | Require `len(x) >= n` / `len(x) <= n` (`n >= 0`) |
+| `Gt(v)` / `Ge(v)` / `Lt(v)` / `Le(v)` | Require `x > v` / `x >= v` / `x < v` / `x <= v` (rejects `NaN`) |
+| `Pattern(regex)` | Require `re.search(regex, x)` to match (`str`, `bytes`, or compiled `re.Pattern`) |
+| `Predicate(func)` | Require `bool(func(x))` to be `True` |
+
+Duck-typed `annotated-types` metadata objects (`min_length`, `max_length`, `gt`, `ge`, `lt`, `le`, `func`) are also supported with zero external dependencies.
 
 ## Coercion Rules
 

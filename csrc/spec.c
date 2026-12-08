@@ -95,6 +95,24 @@ spec_traverse(PyObject *obj, visitproc visit, void *arg)
             Py_VISIT(self->data.stdlib.aux1);
             Py_VISIT(self->data.stdlib.aux2);
             break;
+        case SPEC_CONSTRAINED:
+            Py_VISIT(self->data.constrained.inner);
+            Py_VISIT(self->data.constrained.gt);
+            Py_VISIT(self->data.constrained.ge);
+            Py_VISIT(self->data.constrained.lt);
+            Py_VISIT(self->data.constrained.le);
+            if (self->data.constrained.patterns != NULL) {
+                for (Py_ssize_t i = 0; i < self->data.constrained.pattern_count; i++) {
+                    Py_VISIT(self->data.constrained.patterns[i].fn);
+                    Py_VISIT(self->data.constrained.patterns[i].src);
+                }
+            }
+            if (self->data.constrained.predicates != NULL) {
+                for (Py_ssize_t i = 0; i < self->data.constrained.pred_count; i++) {
+                    Py_VISIT(self->data.constrained.predicates[i]);
+                }
+            }
+            break;
         default:
             break;
     }
@@ -185,6 +203,24 @@ spec_clear(PyObject *obj)
             Py_CLEAR(self->data.stdlib.aux1);
             Py_CLEAR(self->data.stdlib.aux2);
             break;
+        case SPEC_CONSTRAINED:
+            Py_CLEAR(self->data.constrained.inner);
+            Py_CLEAR(self->data.constrained.gt);
+            Py_CLEAR(self->data.constrained.ge);
+            Py_CLEAR(self->data.constrained.lt);
+            Py_CLEAR(self->data.constrained.le);
+            if (self->data.constrained.patterns != NULL) {
+                for (Py_ssize_t i = 0; i < self->data.constrained.pattern_count; i++) {
+                    Py_CLEAR(self->data.constrained.patterns[i].fn);
+                    Py_CLEAR(self->data.constrained.patterns[i].src);
+                }
+            }
+            if (self->data.constrained.predicates != NULL) {
+                for (Py_ssize_t i = 0; i < self->data.constrained.pred_count; i++) {
+                    Py_CLEAR(self->data.constrained.predicates[i]);
+                }
+            }
+            break;
         default:
             break;
     }
@@ -228,6 +264,14 @@ spec_dealloc(PyObject *obj)
             PyMem_Free(self->data.namedtuple.fields);
             self->data.namedtuple.fields = NULL;
             self->data.namedtuple.count = 0;
+            break;
+        case SPEC_CONSTRAINED:
+            PyMem_Free(self->data.constrained.patterns);
+            self->data.constrained.patterns = NULL;
+            self->data.constrained.pattern_count = 0;
+            PyMem_Free(self->data.constrained.predicates);
+            self->data.constrained.predicates = NULL;
+            self->data.constrained.pred_count = 0;
             break;
         default:
             break;
@@ -923,6 +967,123 @@ dcast_py_spec_stdlib(PyObject *self, PyObject *args)
     spec->data.stdlib.cls = cls;
     spec->data.stdlib.aux1 = aux1;
     spec->data.stdlib.aux2 = aux2;
+    return (PyObject *)spec;
+}
+
+PyObject *
+dcast_py_spec_constrained(PyObject *self, PyObject *args)
+{
+    (void)self;
+    PyObject *inner = NULL;
+    Py_ssize_t min_len = -1;
+    Py_ssize_t max_len = -1;
+    PyObject *gt = Py_None;
+    PyObject *ge = Py_None;
+    PyObject *lt = Py_None;
+    PyObject *le = Py_None;
+    PyObject *patterns_tuple = NULL;
+    PyObject *preds_tuple = NULL;
+
+    if (!PyArg_ParseTuple(
+            args, "OnnOOOOOO",
+            &inner, &min_len, &max_len,
+            &gt, &ge, &lt, &le,
+            &patterns_tuple, &preds_tuple)) {
+        return NULL;
+    }
+    if (!is_spec_object(inner)) {
+        PyErr_SetString(PyExc_TypeError, "constrained inner must be a Spec");
+        return NULL;
+    }
+    if (!PyTuple_Check(patterns_tuple)) {
+        PyErr_SetString(PyExc_TypeError, "patterns must be a tuple");
+        return NULL;
+    }
+    if (!PyTuple_Check(preds_tuple)) {
+        PyErr_SetString(PyExc_TypeError, "predicates must be a tuple");
+        return NULL;
+    }
+
+    Py_ssize_t pattern_count = PyTuple_Size(patterns_tuple);
+    Py_ssize_t pred_count = PyTuple_Size(preds_tuple);
+
+    DcastPattern *patterns = NULL;
+    if (pattern_count > 0) {
+        patterns = PyMem_Malloc((size_t)pattern_count * sizeof(DcastPattern));
+        if (patterns == NULL) {
+            return PyErr_NoMemory();
+        }
+        for (Py_ssize_t i = 0; i < pattern_count; i++) {
+            PyObject *pair = PyTuple_GetItem(patterns_tuple, i);
+            if (!PyTuple_Check(pair) || PyTuple_Size(pair) != 2) {
+                PyMem_Free(patterns);
+                PyErr_SetString(PyExc_TypeError, "pattern entry must be a (fn, src) tuple");
+                return NULL;
+            }
+            PyObject *fn = PyTuple_GetItem(pair, 0);
+            PyObject *src = PyTuple_GetItem(pair, 1);
+            if (!PyCallable_Check(fn)) {
+                PyMem_Free(patterns);
+                PyErr_SetString(PyExc_TypeError, "pattern fn must be callable");
+                return NULL;
+            }
+            patterns[i].fn = fn;
+            patterns[i].src = src;
+        }
+    }
+
+    PyObject **predicates = NULL;
+    if (pred_count > 0) {
+        predicates = PyMem_Malloc((size_t)pred_count * sizeof(PyObject *));
+        if (predicates == NULL) {
+            PyMem_Free(patterns);
+            return PyErr_NoMemory();
+        }
+        for (Py_ssize_t i = 0; i < pred_count; i++) {
+            PyObject *pred = PyTuple_GetItem(preds_tuple, i);
+            if (!PyCallable_Check(pred)) {
+                PyMem_Free(patterns);
+                PyMem_Free(predicates);
+                PyErr_SetString(PyExc_TypeError, "predicate must be callable");
+                return NULL;
+            }
+            predicates[i] = pred;
+        }
+    }
+
+    DcastSpec *spec = spec_alloc(SPEC_CONSTRAINED);
+    if (spec == NULL) {
+        PyMem_Free(patterns);
+        PyMem_Free(predicates);
+        return NULL;
+    }
+
+    Py_INCREF(inner);
+    spec->data.constrained.inner = (DcastSpec *)inner;
+    spec->data.constrained.min_len = min_len;
+    spec->data.constrained.max_len = max_len;
+    spec->data.constrained.gt = (gt == Py_None) ? NULL : gt;
+    spec->data.constrained.ge = (ge == Py_None) ? NULL : ge;
+    spec->data.constrained.lt = (lt == Py_None) ? NULL : lt;
+    spec->data.constrained.le = (le == Py_None) ? NULL : le;
+    Py_XINCREF(spec->data.constrained.gt);
+    Py_XINCREF(spec->data.constrained.ge);
+    Py_XINCREF(spec->data.constrained.lt);
+    Py_XINCREF(spec->data.constrained.le);
+
+    for (Py_ssize_t i = 0; i < pattern_count; i++) {
+        Py_INCREF(patterns[i].fn);
+        Py_INCREF(patterns[i].src);
+    }
+    spec->data.constrained.patterns = patterns;
+    spec->data.constrained.pattern_count = pattern_count;
+
+    for (Py_ssize_t i = 0; i < pred_count; i++) {
+        Py_INCREF(predicates[i]);
+    }
+    spec->data.constrained.predicates = predicates;
+    spec->data.constrained.pred_count = pred_count;
+
     return (PyObject *)spec;
 }
 
