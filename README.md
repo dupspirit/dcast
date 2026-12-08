@@ -1,15 +1,14 @@
-`dcast` is a lightweight Python data validation and casting library with zero external dependencies. It validates and converts values against native Python type annotations and `dataclass` definitions, keeping `validate` and `cast` strictly aligned so that validation always reflects exact castability.
+`dcast` is a lightweight Python data validation and casting library. It validates and converts values against native Python type annotations and `dataclass` definitions, keeping `validate` and `cast` strictly aligned so that validation always reflects exact castability.
 
-Instead of relying on hidden heuristics, `dcast` exposes an explicit, composable coercion rule system (`Rule`). Each conversion is an individual `IntFlag` bit that can be combined with bitwise operators or chosen from built-in presets (`NONE`, `BASIC`, `EXTENDED`, `UNSAFE`, `ALL`). For reusable configurations, `Caster(rules)` stores the compiled rule mask immutably in C so every `.validate()` and `.cast()` call runs with fixed, predictable behavior.
+Instead of hidden heuristics, `dcast` uses an explicit, composable coercion rule system (`Rule`). Each conversion is an `IntFlag` bit that can be combined with bitwise operators or selected from built-in presets (`NONE`, `BASIC`, `EXTENDED`, `UNSAFE`, `ALL`), and `Caster` stores compiled rules immutably in C for fast, predictable reuse.
 
-Under the hood, `dcast` is implemented as a CPython Limited API (`Py_LIMITED_API` / `abi3`, Python 3.10+) C extension. Type annotations are compiled once into cached C specifications, and all validation and casting run directly in C using a 128-bit bitmask for rule checks—delivering low overhead and consistent cross-version compatibility without third-party dependencies. Casting is **copy-on-change**: if an object already matches the target type and no inner element, key, or field changes, it is returned unchanged without allocating a new container or record.
+**Highlights**
 
-**Key Goals**
-
-- **Fast**: Type annotations are compiled once in Python and executed in C (`Py_LIMITED_API` / `abi3`).
-- **Zero dependencies**: Relies only on the Python standard library.
-- **Native Python first**: Built around standard Python types and `dataclass`.
-- **Simple & predictable**: Minimal surface area with explicit, composable coercion rules (`Rule`).
+- **Fast & lightweight**: Compiles annotations once into cached C specs (`Py_LIMITED_API` / `abi3`, Python 3.10+) with zero external dependencies.
+- **Native Python**: Works directly with standard types, annotations, and `dataclass`.
+- **Explicit rules**: Composable `Rule` bitflags with bitmask checks in C (`Rule` bit values are internal; use `Caster.rule_names` for serialization).
+- **Strict alignment**: `validate` and `cast` always agree under the same `rules`.
+- **Copy-on-change**: Returns matching values unchanged; allocates only when a value, type, or key set changes.
 
 *Built with assistance from GitHub Copilot and Gemini.*
 
@@ -24,6 +23,12 @@ pip install dcast
 To build from source (requires a C compiler):
 
 ```bash
+pip install .
+```
+
+For an editable development install (includes `pytest`):
+
+```bash
 pip install -e ".[dev]"
 ```
 
@@ -31,7 +36,7 @@ pip install -e ".[dev]"
 
 ```python
 from dataclasses import dataclass, field
-from dcast import validate, cast, Caster, Rule
+from dcast import Caster, Rule, ValidationError, cast, validate
 
 
 @dataclass
@@ -57,13 +62,16 @@ user = cast(["Bob", "25", ("dev",)], User)
 cast(42, int, Rule.NONE)                             # 42
 cast(3.7, int, Rule.BASIC | Rule.FLOAT_TO_INT_TRUNC)  # 3
 
-# Immutable C-level Caster with pre-configured rules
+# Caster with pre-configured rules
 strict_caster = Caster(Rule.NONE)
 strict_caster.validate(User("Alice", 30), User)          # True
 strict_caster.cast(User("Alice", 30), User)              # User(name='Alice', age=30, tags=[])
 
 # Invalid input raises ValidationError (subclass of ValueError)
-cast({"name": "Alice", "age": "not-an-int"}, User)
+try:
+    cast({"name": "Alice", "age": "not-an-int"}, User)
+except ValidationError as exc:
+    print(exc)
 ```
 
 ## API Reference
@@ -95,10 +103,10 @@ Cast `obj` to `typ` using the specified coercion rules, constructing containers 
 - `default` (`T | None`, optional, keyword-only): Fallback object to return instead of raising `ValidationError` when casting fails. Must be `None` or strictly match `typ` (`Rule.NONE`); validated eagerly on every call.
 
 **Returns**
-- `T` (or `T | None` when `default=None`): The validated or coerced instance of `typ`. `cast` uses **copy-on-change across all rules**: if `obj` already matches `typ` and no inner element, key, or field changes, `obj` is returned unchanged; a new container or record is allocated only when the type or an inner value changes (or when extra keys are dropped under `Rule.IGNORE_EXTRA_KEYS`).
+- `T` (or `T | None` when `default=None`): The validated or coerced instance of `typ`, following **copy-on-change** semantics.
 
 **Raises**
-- `dcast.ValidationError`: If `obj` cannot be cast to `typ` and `default` is not provided.
+- `ValidationError`: If `obj` cannot be cast to `typ` and `default` is not provided.
 - `TypeError`: If `typ` is not a supported type, `rules` has an invalid type, or `default` is neither `None` nor an exact match for `typ`.
 - `ValueError`: If `rules` contains unknown or out-of-range bits.
 
@@ -109,44 +117,61 @@ Immutable C-level validator and caster with pre-configured coercion rules.
 **Parameters**
 - `rules` (`Rule | Iterable[Rule]`, default `Rule.BASIC`): Coercion rules compiled into the `Caster` instance (cannot be mutated after construction).
 
-**Properties & Methods**
+**Properties**
 - `rules` (`Rule`, read-only): The `Rule` bitmask configured on this instance. Numeric bit values are internal and may change across versions—use `Rule.*` flags in code and `rule_names` for persistence.
 - `rule_names` (`tuple[str, ...]`, read-only): Names of all enabled rules on this instance.
-- `validate(obj, typ) -> bool`: Checks whether `obj` matches `typ`; returns `True` if and only if `self.cast(obj, typ)` succeeds.
-- `cast(obj, typ, *, default=...) -> T | None`: Casts `obj` to `typ` under `self.rules`. `default`, if provided, must be `None` or strictly match `typ` (`Rule.NONE`, validated eagerly; returns `T` when `default: T` and `T | None` when `default=None`).
+
+**Methods**
+- `validate(obj, typ) -> bool`: Check whether `obj` matches `typ` under `self.rules`; returns `True` if and only if `self.cast(obj, typ)` succeeds.
+- `cast(obj, typ, *, default=...) -> T`: Cast `obj` to `typ` under `self.rules`. `default`, if provided, must be `None` or strictly match `typ` (`Rule.NONE`, validated eagerly; returns `T | None` when `default=None`).
+
+### `ValidationError`
+
+Subclass of `ValueError` raised by `cast()` and `Caster.cast()` when validation or coercion fails and no `default` is provided.
 
 ## Supported Types
 
 `dcast` supports the following native Python types and type annotations:
 
-- **Special**: `Any` / `object` (accepts any object unchanged), `None` / `NoneType` (accepts `None` only), `Annotated[T, ...]` (supports value constraints below; ignores unknown metadata), `NewType` (unwraps to supertype), `Literal[...]` (exact type and value match).
+- **Special**: `Any` / `object` (accepts any object unchanged), `None` / `NoneType` (accepts `None` only), `Annotated[T, ...]` (supports [value constraints](#value-constraints); ignores unknown metadata), `NewType` (unwraps to supertype), `Literal[...]` (exact type and value match).
 - **Primitives**: `bool`, `int`, `float`, `complex`, `str`, `bytes`, `bytearray`.
 - **Stdlib Primitives**: `decimal.Decimal`, `uuid.UUID`, `pathlib.Path` / `PurePath`, `datetime.datetime`, `datetime.date`, `datetime.time`, `datetime.timedelta`.
 - **Collections**: `list` / `list[T]`, `tuple` / `tuple[T, ...]` / `tuple[T1, T2]` / `tuple[()]`, `set` / `set[T]`, `frozenset` / `frozenset[T]`, `dict` / `dict[K, V]`.
-- **Composite**: `Union` / `Optional` / `|` (runs an exact `Rule.NONE` pass across all branches first, then falls back to declared order with active rules), `Enum` (including `IntEnum`, `StrEnum`, `Flag`, `IntFlag`), `TypedDict` (including `total=False`, `Required` / `NotRequired`, and recursive definitions), `NamedTuple` (both `typing.NamedTuple` and `collections.namedtuple`, including defaults and recursive definitions), and `dataclass` (including defaults, `kw_only` fields, and recursive definitions).
+- **Composite**:
+  - `Union` / `Optional` / `|`: Runs an exact `Rule.NONE` pass across all branches first, then falls back to declared order with active rules.
+  - `Enum`: Including `IntEnum`, `StrEnum`, `Flag`, `IntFlag`.
+  - `TypedDict`: Including `total=False`, `Required` / `NotRequired`, and recursive definitions.
+  - `NamedTuple`: Both `typing.NamedTuple` and `collections.namedtuple`, including defaults and recursive definitions.
+  - `dataclass`: Including defaults, `kw_only` fields, and recursive definitions.
 
-`validate` and `cast` are strictly aligned: `validate(obj, typ, rules)` always matches `cast(obj, typ, rules)` (with defaults `Rule.NONE` and `Rule.BASIC`, respectively), and `caster.validate(obj, typ)` always matches `caster.cast(obj, typ)`.
+## Value Constraints
 
-## Value Constraints (`Annotated`)
-
-Per-field or reusable value constraints can be attached with `typing.Annotated` without changing coercion `Rule`s. Constraints are checked in C after type validation/coercion, and unknown metadata in `Annotated` is ignored.
+Per-field or reusable value constraints can be attached with `typing.Annotated` without changing coercion `Rule` flags. Constraints are checked in C after type validation or coercion, and unknown metadata in `Annotated` is ignored.
 
 ```python
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Annotated
-from dcast import MinLen, MaxLen, Gt, Pattern, Predicate, cast
+from dcast import Ge, Le, MaxLen, MinLen, Pattern, Predicate, cast, validate
 
-NonEmptyStr = Annotated[str, MinLen(1)]
 NonBlankStr = Annotated[str, Predicate(str.strip)]
+Tag = Annotated[str, MinLen(2), MaxLen(20), Pattern(r"^[a-z0-9-]+$")]
+
 
 @dataclass
-class DataEventUpsert:
-    entityName: NonEmptyStr
-    limit: Annotated[int, Gt(0)] = 100
-    slug: Annotated[str, MinLen(2), MaxLen(32), Pattern(r"^[a-z0-9-]+$")] = "default"
+class User:
+    name: NonBlankStr
+    age: Annotated[int, Ge(0), Le(150)]
+    tags: Annotated[list[Tag], MaxLen(10)] = field(default_factory=list)
 
-cast({"entityName": "order", "limit": "10"}, DataEventUpsert)
-cast({"entityName": ""}, DataEventUpsert)  # raises ValidationError
+
+# Coercion runs first ("30" -> 30, tuple -> list), then constraints are checked
+user = cast({"name": "Alice", "age": "30", "tags": ("dev",)}, User)
+# User(name='Alice', age=30, tags=['dev'])
+
+validate(user, User)                                              # True
+cast({"name": "   ", "age": 30}, User)                            # raises ValidationError (Predicate)
+cast({"name": "Alice", "age": -1}, User)                          # raises ValidationError (Ge)
+cast({"name": "Alice", "age": 30, "tags": ["Bad Tag!"]}, User)    # raises ValidationError (Pattern)
 ```
 
 | Constraint | Behavior |
@@ -156,11 +181,19 @@ cast({"entityName": ""}, DataEventUpsert)  # raises ValidationError
 | `Pattern(regex)` | Require `re.search(regex, x)` to match (`str`, `bytes`, or compiled `re.Pattern`) |
 | `Predicate(func)` | Require `bool(func(x))` to be `True` |
 
-Duck-typed `annotated-types` metadata objects (`min_length`, `max_length`, `gt`, `ge`, `lt`, `le`, `func`) are also supported with zero external dependencies.
+Duck-typed `annotated-types` metadata objects (`min_length`, `max_length`, `gt`, `ge`, `lt`, `le`, `func`) are also supported.
 
 ## Coercion Rules
 
-Coercion behavior is controlled by composable `Rule` (`IntFlag`) bitflags (`Rule.<SOURCE>_TO_<TARGET>`) and preset bitmasks (`Rule.NONE`, `Rule.BASIC`, `Rule.EXTENDED`, `Rule.UNSAFE`, `Rule.ALL`).
+All coercion flags are members of `Rule` (`IntFlag`, e.g., `Rule.STR_TO_INT`) and can be combined with bitwise operators or chosen from the built-in presets below.
+
+### Rule Presets
+
+- **`NONE`** (`0`): Exact types only.
+- **`BASIC`**: Safe, predictable coercions (all `BASIC` rules in the tables below).
+- **`EXTENDED`**: `BASIC` plus all `EXTENDED` rules in the tables below.
+- **`UNSAFE`**: Standalone category mask of all `UNSAFE` rules in the tables below (does not include `BASIC` or `EXTENDED`).
+- **`ALL`**: `EXTENDED | UNSAFE | IGNORE_EXTRA_KEYS` (all defined coercion rules and policy flags).
 
 ### Rule Invariants
 
@@ -169,7 +202,9 @@ Coercion behavior is controlled by composable `Rule` (`IntFlag`) bitflags (`Rule
 
 ### Rule Table
 
-All flags below are members of `Rule` (e.g., `Rule.INT_TO_BOOL`). The **Preset** column shows the minimum preset containing each rule (`BASIC`, `EXTENDED`, or `UNSAFE`).
+The **Preset** column indicates which preset introduces each rule. `BASIC` is a subset of `EXTENDED`, while `UNSAFE` is standalone; `ALL` includes every rule.
+
+#### Booleans & Numbers
 
 | Rule | Preset | Behavior |
 |---|---|---|
@@ -189,6 +224,11 @@ All flags below are members of `Rule` (e.g., `Rule.INT_TO_BOOL`). The **Preset**
 | `NUMERIC_TO_COMPLEX` | `BASIC` | `int` (non-`bool`), `float`, or finite `Decimal` → `complex(x, 0.0)` |
 | `BOOL_TO_COMPLEX` | `EXTENDED` | `bool` → `1+0j` / `0+0j` |
 | `STR_TO_COMPLEX` | `BASIC` | Complex string via `complex(s)` (trimmed) |
+
+#### Strings & Binary
+
+| Rule | Preset | Behavior |
+|---|---|---|
 | `NUMERIC_TO_STR` | `EXTENDED` | `int` (non-`bool`), `float`, `complex`, `Decimal` → `str(x)` |
 | `BOOL_TO_STR` | `EXTENDED` | `bool` → `"True"` / `"False"` |
 | `BYTES_TO_STR` | `BASIC` | `bytes` / `bytearray` → strict UTF-8 decode |
@@ -200,6 +240,11 @@ All flags below are members of `Rule` (e.g., `Rule.INT_TO_BOOL`). The **Preset**
 | `BYTES_TO_BYTEARRAY` | `BASIC` | `bytes` → `bytearray` |
 | `MEMORYVIEW_TO_BYTEARRAY` | `BASIC` | `memoryview` → `bytearray` (rejects released views) |
 | `STR_TO_BYTEARRAY` | `BASIC` | `str` → UTF-8 encode |
+
+#### Collections
+
+| Rule | Preset | Behavior |
+|---|---|---|
 | `TUPLE_TO_LIST` | `BASIC` | `tuple` → `list` |
 | `SET_TO_LIST` | `EXTENDED` | `set` / `frozenset` → `list` |
 | `ITER_TO_LIST` | `EXTENDED` | Any iterable (excl. `str`, `bytes`, `bytearray`, `Mapping`) → `list` |
@@ -215,6 +260,11 @@ All flags below are members of `Rule` (e.g., `Rule.INT_TO_BOOL`). The **Preset**
 | `STR_TO_SET` | `UNSAFE` | `str` → `set(s)` / `frozenset(s)` |
 | `MAP_TO_DICT` | `BASIC` | Any `collections.abc.Mapping` → `dict` |
 | `ITER_TO_DICT` | `EXTENDED` | Iterable of 2-item `tuple`/`list` pairs (excl. `str`, `bytes`, `bytearray`, `Mapping`) → `dict` |
+
+#### Composite Types
+
+| Rule | Preset | Behavior |
+|---|---|---|
 | `MAP_TO_DATACLASS` | `BASIC` | `dict` or `Mapping` → dataclass (keyword fields) |
 | `SEQ_TO_DATACLASS` | `BASIC` | `list` or `tuple` → dataclass (positional non-`kw_only` fields) |
 | `ITER_TO_DATACLASS` | `EXTENDED` | Any iterable (excl. `str`, `bytes`, `bytearray`, `Mapping`) → dataclass (positional non-`kw_only` fields) |
@@ -223,6 +273,11 @@ All flags below are members of `Rule` (e.g., `Rule.INT_TO_BOOL`). The **Preset**
 | `MAP_TO_NAMEDTUPLE` | `BASIC` | `dict` or `Mapping` → NamedTuple (keyword fields) |
 | `SEQ_TO_NAMEDTUPLE` | `BASIC` | `list` or `tuple` → NamedTuple (positional fields) |
 | `ITER_TO_NAMEDTUPLE` | `EXTENDED` | Any iterable (excl. `str`, `bytes`, `bytearray`, `Mapping`) → NamedTuple (positional fields) |
+
+#### Standard Library Types
+
+| Rule | Preset | Behavior |
+|---|---|---|
 | `INT_TO_DECIMAL` | `BASIC` | `int` (non-`bool`) → `Decimal(x)` |
 | `STR_TO_DECIMAL` | `BASIC` | Trimmed `str` → `Decimal(s)` (accepts `"NaN"`/`"Infinity"`) |
 | `FLOAT_TO_DECIMAL` | `EXTENDED` | Finite `float` → `Decimal(str(x))` |
@@ -243,46 +298,46 @@ All flags below are members of `Rule` (e.g., `Rule.INT_TO_BOOL`). The **Preset**
 
 #### Policy Flags
 
-| Applies To | Flag | Behavior |
+| Flag | Applies To | Behavior |
 |---|---|---|
-| **TypedDict / dataclass / NamedTuple** | `IGNORE_EXTRA_KEYS` | Ignore unknown keys in mapping inputs (otherwise rejected first before field validation) |
+| `IGNORE_EXTRA_KEYS` | **TypedDict / dataclass / NamedTuple** | Ignore unknown keys in mapping inputs (otherwise rejected first before field validation) |
 
-### Rule Presets
+### Rule Precedence
 
-- **`Rule.NONE`** (`0`): Exact types only (strict mode).
-- **`Rule.BASIC`** *(default for `cast`)*: All `BASIC` rules in the table above—safe, predictable coercions.
-- **`Rule.EXTENDED`**: `Rule.BASIC` plus all `EXTENDED` rules in the table above.
-- **`Rule.UNSAFE`**: Standalone category mask of all `UNSAFE` rules in the table above (does not include `BASIC` or `EXTENDED`; combine as `Rule.BASIC | Rule.UNSAFE` or `Rule.EXTENDED | Rule.UNSAFE`).
-- **`Rule.ALL`**: `Rule.EXTENDED | Rule.UNSAFE | Rule.IGNORE_EXTRA_KEYS` (all defined coercion rules and policy flags).
+Exact type matches always succeed before any coercion rule is consulted (and `Union` / `Optional` runs a full `Rule.NONE` pass across all branches before attempting coercions). When multiple enabled rules apply to the same input type, the C implementation evaluates them in the following order:
 
-## Rule Precedence
-
-Exact type matches always succeed before any coercion rule is consulted. When multiple enabled rules apply to the same input type, the C implementation evaluates them in the following priority order:
-
-### `bool`
+#### `bool`
 
 Specific rules parse `0`/`1` and `"true"`/`"false"`/`"1"`/`"0"` semantically (e.g., `"false"` → `False`, not `bool("false") == True`). Unmatched values (e.g., `2`, `"yes"`) fall through to `ANY_TO_BOOL`.
 
 1. `INT_TO_BOOL` / `STR_TO_BOOL`
 2. `ANY_TO_BOOL`
 
-### `str`
+#### `str`
 
 `bytes` and `bytearray` decode via strict UTF-8 rather than calling `str(b"...")`. Invalid UTF-8 raises `ValidationError` and does **not** fall through to `ANY_TO_STR`.
 
 1. `BYTES_TO_STR`
 2. `ANY_TO_STR`
 
-### `int`
+#### `int`
 
 Truncation is a strict superset of exact whole-number conversion, so enabling both truncates any finite `float` or `Decimal` toward zero (`3.7` → `3`).
 
 1. `FLOAT_TO_INT_TRUNC` / `DECIMAL_TO_INT_TRUNC`
 2. `FLOAT_TO_INT_EXACT` / `DECIMAL_TO_INT_EXACT`
 
-### `Enum`
+#### `Enum`
 
 Value lookup runs before name lookup. For typed enums with a value mixin (such as `IntEnum`, `StrEnum`, `IntFlag`), `obj` is coerced through the mixin type under the active rules before `EnumCls(...)` lookup. If value coercion or lookup fails, `str` inputs fall through to `NAME_TO_ENUM`.
 
 1. `VALUE_TO_ENUM`
 2. `NAME_TO_ENUM`
+
+## Development
+
+After building from source (`pip install -e ".[dev]"`), run the test suite with:
+
+```bash
+pytest -v
+```
