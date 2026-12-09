@@ -10,11 +10,22 @@ extern PyObject *dcast_str_uuid_mod;
 extern PyObject *dcast_str_UUID_cls;
 extern PyObject *dcast_str_datetime_mod;
 extern PyObject *dcast_str_datetime_cls;
+extern PyObject *dcast_str_date_cls;
+extern PyObject *dcast_str_time_cls;
+extern PyObject *dcast_str_timedelta_cls;
+extern PyObject *dcast_str_pathlib_mod;
+extern PyObject *dcast_str_PurePath_cls;
+extern PyObject *dcast_str_enum_mod;
+extern PyObject *dcast_str_Enum_cls;
 
 int dcast_is_stdlib_instance(PyObject *obj, PyObject *mod_key, PyObject *cls_key);
 int dcast_decimal_is_finite(PyObject *obj);
 PyObject *dcast_decimal_to_finite_float(PyObject *obj);
+void dcast_err_set_local_time_exc(DcastError *err, const char *action, PyObject *obj);
+PyObject *dcast_datetime_to_timestamp(PyObject *obj, DcastRules rules, DcastError *err);
 PyObject *dcast_get_generic_iter(PyObject *obj);
+int dcast_extract_record_dict(PyObject *obj, DcastRules rules,
+                              DcastError *err, PyObject **out_dict);
 
 /* Primitives (cast_primitives.c) */
 PyObject *dcast_cast_bool(PyObject *obj, DcastRules rules, DcastError *err);

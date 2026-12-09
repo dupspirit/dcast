@@ -223,6 +223,26 @@ dcast_cast_float(PyObject *obj, DcastRules rules, DcastError *err)
             return NULL;
         }
     }
+    if (dcast_rules_any(rules, DCAST_R_TIMEDELTA_TO_FLOAT)) {
+        int is_td = dcast_is_stdlib_instance(
+            obj, dcast_str_datetime_mod, dcast_str_timedelta_cls);
+        if (is_td < 0) {
+            return NULL;
+        }
+        if (is_td) {
+            return PyObject_CallMethod(obj, "total_seconds", NULL);
+        }
+    }
+    if (dcast_rules_any(rules, DCAST_R_DATETIME_TO_TIMESTAMP)) {
+        int is_dt = dcast_is_stdlib_instance(
+            obj, dcast_str_datetime_mod, dcast_str_datetime_cls);
+        if (is_dt < 0) {
+            return NULL;
+        }
+        if (is_dt) {
+            return dcast_datetime_to_timestamp(obj, rules, err);
+        }
+    }
     dcast_err_set_type(err, "float", obj);
     return NULL;
 }
@@ -372,6 +392,46 @@ dcast_cast_str(PyObject *obj, DcastRules rules, DcastError *err)
             return PyObject_Str(obj);
         }
     }
+    if (dcast_rules_any(rules, DCAST_R_PATH_TO_STR)) {
+        int is_path = dcast_is_stdlib_instance(obj, dcast_str_pathlib_mod, dcast_str_PurePath_cls);
+        if (is_path < 0) {
+            return NULL;
+        }
+        if (is_path) {
+            return PyObject_Str(obj);
+        }
+    }
+    if (dcast_rules_any(rules, dcast_rules_or(DCAST_R_DATETIME_TO_STR, DCAST_R_DATE_TO_STR))) {
+        int is_dt = dcast_is_stdlib_instance(
+            obj, dcast_str_datetime_mod, dcast_str_datetime_cls);
+        if (is_dt < 0) {
+            return NULL;
+        }
+        if (is_dt) {
+            if (dcast_rules_any(rules, DCAST_R_DATETIME_TO_STR)) {
+                return PyObject_CallMethod(obj, "isoformat", NULL);
+            }
+        } else if (dcast_rules_any(rules, DCAST_R_DATE_TO_STR)) {
+            int is_date = dcast_is_stdlib_instance(
+                obj, dcast_str_datetime_mod, dcast_str_date_cls);
+            if (is_date < 0) {
+                return NULL;
+            }
+            if (is_date) {
+                return PyObject_CallMethod(obj, "isoformat", NULL);
+            }
+        }
+    }
+    if (dcast_rules_any(rules, DCAST_R_TIME_TO_STR)) {
+        int is_time = dcast_is_stdlib_instance(
+            obj, dcast_str_datetime_mod, dcast_str_time_cls);
+        if (is_time < 0) {
+            return NULL;
+        }
+        if (is_time) {
+            return PyObject_CallMethod(obj, "isoformat", NULL);
+        }
+    }
     if (dcast_rules_any(rules, DCAST_R_ANY_TO_STR)) {
         return PyObject_Str(obj);
     }
@@ -410,6 +470,15 @@ dcast_cast_bytes(PyObject *obj, DcastRules rules, DcastError *err)
             return NULL;
         }
         return NULL;
+    }
+    if (dcast_rules_any(rules, DCAST_R_UUID_TO_BYTES)) {
+        int is_uuid = dcast_is_stdlib_instance(obj, dcast_str_uuid_mod, dcast_str_UUID_cls);
+        if (is_uuid < 0) {
+            return NULL;
+        }
+        if (is_uuid) {
+            return PyObject_GetAttrString(obj, "bytes");
+        }
     }
     dcast_err_set_type(err, "bytes", obj);
     return NULL;

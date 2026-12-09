@@ -582,6 +582,41 @@ dcast_cast_dict(PyObject *obj, const DcastSpec *spec, DcastRules rules, DcastErr
         }
     }
 
+    PyObject *record = NULL;
+    int rec_rc = dcast_extract_record_dict(obj, rules, err, &record);
+    if (rec_rc < 0) {
+        return NULL;
+    }
+    if (rec_rc > 0) {
+        if ((key_spec->kind == SPEC_ANY && val_spec->kind == SPEC_ANY) ||
+            PyDict_Size(record) == 0) {
+            return record;
+        }
+        PyObject *out = PyDict_New();
+        if (out == NULL) {
+            Py_DECREF(record);
+            return NULL;
+        }
+        PyObject *k = NULL;
+        PyObject *v = NULL;
+        Py_ssize_t pos = 0;
+        while (PyDict_Next(record, &pos, &k, &v)) {
+            Py_INCREF(k);
+            Py_INCREF(v);
+            PyObject *ok = cast_dict_entry(
+                out, k, v, key_spec, val_spec, rules, err, NULL);
+            Py_DECREF(k);
+            Py_DECREF(v);
+            if (ok == NULL) {
+                Py_DECREF(record);
+                Py_DECREF(out);
+                return NULL;
+            }
+        }
+        Py_DECREF(record);
+        return out;
+    }
+
     if (dcast_rules_any(rules, DCAST_R_ITER_TO_DICT)) {
         PyObject *iter = dcast_get_generic_iter(obj);
         if (iter == NULL) {

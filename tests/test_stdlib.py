@@ -5,7 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
+import os
 from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
+import time as _time
 from uuid import UUID
 
 import pytest
@@ -191,6 +193,13 @@ def test_uuid(assert_aligned):
         cast(u, str, Rule.NONE)
     assert Caster(Rule.UUID_TO_STR).validate(u, str) is True
 
+    # UUID_TO_BYTES (BASIC)
+    assert cast(u, bytes) == u.bytes
+    assert cast(u, bytes, Rule.UUID_TO_BYTES) == u.bytes
+    assert_aligned(u, bytes, Rule.NONE, False)
+    assert_aligned(u, bytes, Rule.UUID_TO_BYTES, True)
+    assert_aligned(u, bytes, Rule.BASIC, True)
+
 
 def test_path(assert_aligned):
     p = Path("/tmp/demo.txt")
@@ -215,7 +224,23 @@ def test_path(assert_aligned):
     assert cast("/tmp/demo.txt", PurePosixPath) == pp
     assert cast(r"C:\Users\demo.txt", PureWindowsPath) == pw
     assert_aligned(123, Path, Rule.BASIC, False)
-    assert_aligned(b"/tmp/demo.txt", Path, Rule.ALL, False)
+
+    # BASIC: BYTES_TO_PATH (bytes / bytearray, strict UTF-8)
+    assert cast(b"/tmp/demo.txt", Path) == p
+    assert cast(bytearray(b"/tmp/demo.txt"), Path, Rule.BYTES_TO_PATH) == p
+    assert cast(b"/tmp/demo.txt", PurePosixPath, Rule.BYTES_TO_PATH) == pp
+    assert_aligned(b"/tmp/demo.txt", Path, Rule.NONE, False)
+    assert_aligned(b"/tmp/demo.txt", Path, Rule.STR_TO_PATH, False)
+    assert_aligned(b"\xff\xfe", Path, Rule.BYTES_TO_PATH, False)
+    assert_aligned(bytearray(b"\xff"), Path, Rule.ALL, False)
+
+    # BASIC: PATH_TO_STR (Path, PurePath subclasses, custom subclass)
+    assert cast(p, str) == str(p)
+    assert cast(pp, str, Rule.PATH_TO_STR) == "/tmp/demo.txt"
+    assert cast(pw, str, Rule.PATH_TO_STR) == r"C:\Users\demo.txt"
+    assert cast(MyPath("/tmp/sub.txt"), str, Rule.PATH_TO_STR) == str(Path("/tmp/sub.txt"))
+    assert_aligned(p, str, Rule.NONE, False)
+    assert_aligned(p, str, Rule.PATH_TO_STR, True)
 
 
 def test_datetime(assert_aligned):
@@ -269,6 +294,103 @@ def test_datetime(assert_aligned):
     assert_aligned(float("inf"), datetime, Rule.EXTENDED, False)
     assert_aligned(10**20, datetime, Rule.EXTENDED, False)
 
+    # BASIC: DATETIME_TO_STR (isoformat, beats ANY_TO_STR under Rule.ALL)
+    dt_utc = datetime(2026, 12, 4, 15, 30, 0, tzinfo=timezone.utc)
+    assert cast(dt, str) == "2026-12-04T15:30:00"
+    assert cast(dt_utc, str, Rule.DATETIME_TO_STR) == "2026-12-04T15:30:00+00:00"
+    assert cast(dt, str, Rule.ALL) == "2026-12-04T15:30:00"
+    assert_aligned(dt, str, Rule.NONE, False)
+    assert_aligned(dt, str, Rule.DATE_TO_STR, False)
+
+    # EXTENDED: DATETIME_TO_TIMESTAMP (aware uses offset, naive treated as UTC, pre-1970 works)
+    assert_aligned(dt, float, Rule.BASIC, False)
+    assert cast(datetime(1970, 1, 1, 0, 0, tzinfo=timezone.utc), float, Rule.DATETIME_TO_TIMESTAMP) == 0.0
+    assert cast(datetime(1970, 1, 1, 0, 0), float, Rule.DATETIME_TO_TIMESTAMP) == 0.0
+    assert cast(datetime(1970, 1, 1, 2, 0, tzinfo=timezone(timedelta(hours=2))), float, Rule.EXTENDED) == 0.0
+    assert cast(datetime(1969, 12, 31, 0, 0, tzinfo=timezone.utc), float, Rule.DATETIME_TO_TIMESTAMP) == -86400.0
+    assert cast(datetime(1969, 12, 31, 0, 0), float, Rule.DATETIME_TO_TIMESTAMP) == -86400.0
+    assert cast(datetime(1970, 1, 1, 0, 0, 1, 500000), float, Rule.DATETIME_TO_TIMESTAMP) == 1.5
+    assert_aligned(d, float, Rule.DATETIME_TO_TIMESTAMP, False)
+
+
+def test_timestamp_local_time(assert_aligned):
+    ts_rules = Rule.TIMESTAMP_TO_DATETIME | Rule.TIMESTAMP_LOCAL_TIME
+    dt_rules = Rule.DATETIME_TO_TIMESTAMP | Rule.TIMESTAMP_LOCAL_TIME
+
+    # Policy flag alone does not enable coercion
+    assert_aligned(0, datetime, Rule.TIMESTAMP_LOCAL_TIME, False)
+    assert_aligned(datetime(2026, 12, 4, 15, 30), float, Rule.TIMESTAMP_LOCAL_TIME, False)
+
+    # Rule.ALL excludes TIMESTAMP_LOCAL_TIME and stays UTC
+    all_dt = cast(0, datetime, Rule.ALL)
+    assert all_dt == datetime(1970, 1, 1, 0, 0, tzinfo=timezone.utc)
+    assert all_dt.tzinfo == timezone.utc
+    assert cast(datetime(1970, 1, 1, 0, 0), float, Rule.ALL) == 0.0
+
+    # TIMESTAMP_TO_DATETIME with TIMESTAMP_LOCAL_TIME returns local-aware datetime
+    expected_local = datetime(1970, 1, 1, 0, 0, tzinfo=timezone.utc).astimezone()
+    res = cast(0, datetime, ts_rules)
+    assert res == expected_local
+    assert res.tzinfo is not None
+    assert res.utcoffset() == expected_local.utcoffset()
+    assert_aligned(0, datetime, ts_rules, True)
+
+    # Subclass reconstruction preserves subclass type and local tzinfo
+    sub_res = cast(0, MyDatetime, ts_rules)
+    assert type(sub_res) is MyDatetime
+    assert sub_res == expected_local
+    assert sub_res.utcoffset() == expected_local.utcoffset()
+
+    # DATETIME_TO_TIMESTAMP with TIMESTAMP_LOCAL_TIME: naive uses local time, aware unchanged
+    naive_dt = datetime(2026, 6, 15, 12, 30, 0)
+    assert cast(naive_dt, float, dt_rules) == naive_dt.timestamp()
+    assert_aligned(naive_dt, float, dt_rules, True)
+
+    aware_dt = datetime(1970, 1, 1, 2, 0, tzinfo=timezone(timedelta(hours=2)))
+    assert cast(aware_dt, float, dt_rules) == 0.0
+
+    # System-level OSError from .timestamp() is converted to ValidationError with detail
+    class FailingTimestampDatetime(datetime):
+        def timestamp(self) -> float:
+            raise OSError("simulated localtime failure")
+
+    bad_naive = FailingTimestampDatetime(2026, 6, 15, 12, 0, 0)
+    assert_aligned(bad_naive, float, dt_rules, False)
+    with pytest.raises(ValidationError, match=r"OSError.*simulated localtime failure"):
+        cast(bad_naive, float, dt_rules)
+
+    # Exercise explicit non-UTC timezone on POSIX (CI runners often default to UTC)
+    if hasattr(_time, "tzset"):
+        old_tz = os.environ.get("TZ")
+        try:
+            os.environ["TZ"] = "UTC-8"
+            _time.tzset()
+
+            local_dt = cast(0, datetime, ts_rules)
+            assert local_dt.utcoffset() == timedelta(hours=8)
+            assert (local_dt.year, local_dt.month, local_dt.day, local_dt.hour) == (1970, 1, 1, 8)
+            assert cast(0, datetime, Rule.TIMESTAMP_TO_DATETIME).utcoffset() == timedelta(0)
+
+            assert cast(datetime(1970, 1, 1, 8, 0), float, dt_rules) == 0.0
+            assert cast(datetime(1970, 1, 1, 8, 0), float, Rule.DATETIME_TO_TIMESTAMP) == 28800.0
+            assert cast(aware_dt, float, dt_rules) == 0.0
+
+            # 9999-12-31 23:00:00 UTC is valid in UTC, but overflows datetime.max in UTC+8
+            near_max_ts = (
+                datetime(9999, 12, 31, 23, 0, tzinfo=timezone.utc)
+                - datetime(1970, 1, 1, tzinfo=timezone.utc)
+            ).total_seconds()
+            assert_aligned(near_max_ts, datetime, Rule.TIMESTAMP_TO_DATETIME, True)
+            assert_aligned(near_max_ts, datetime, ts_rules, False)
+            with pytest.raises(ValidationError, match=r"OverflowError"):
+                cast(near_max_ts, datetime, ts_rules)
+        finally:
+            if old_tz is None:
+                os.environ.pop("TZ", None)
+            else:
+                os.environ["TZ"] = old_tz
+            _time.tzset()
+
 
 def test_date(assert_aligned):
     d = date(2026, 12, 4)
@@ -296,6 +418,13 @@ def test_date(assert_aligned):
     assert cast(sub_dt, date, Rule.DATETIME_TO_DATE) == d
     assert_aligned(sub_dt, date, Rule.DATETIME_TO_DATE, True)
 
+    # BASIC: DATE_TO_STR (isoformat; excludes datetime)
+    assert cast(d, str) == "2026-12-04"
+    assert cast(MyDate(2026, 12, 4), str, Rule.DATE_TO_STR) == "2026-12-04"
+    assert_aligned(d, str, Rule.NONE, False)
+    assert_aligned(dt, str, Rule.DATE_TO_STR, False)
+    assert_aligned(sub_dt, str, Rule.DATE_TO_STR, False)
+
 
 def test_time(assert_aligned):
     t = time(15, 30, 45)
@@ -322,6 +451,13 @@ def test_time(assert_aligned):
     with pytest.raises(ValidationError):
         cast(dt_utc, time, Rule.NONE)
     assert Caster(Rule.DATETIME_TO_TIME).validate(dt_utc, time) is True
+
+    # BASIC: TIME_TO_STR (isoformat)
+    t_aware = time(15, 30, 45, tzinfo=timezone.utc)
+    assert cast(t, str) == "15:30:45"
+    assert cast(t_aware, str, Rule.TIME_TO_STR) == "15:30:45+00:00"
+    assert cast(t, str, Rule.ALL) == "15:30:45"
+    assert_aligned(t, str, Rule.NONE, False)
 
 
 def test_timedelta(assert_aligned):
@@ -396,6 +532,13 @@ def test_timedelta(assert_aligned):
         "\ud800",
     ):
         assert_aligned(bad, timedelta, Rule.STR_TO_TIMEDELTA, False)
+
+    # EXTENDED: TIMEDELTA_TO_FLOAT (total_seconds)
+    assert_aligned(td, float, Rule.BASIC, False)
+    assert cast(td, float, Rule.TIMEDELTA_TO_FLOAT) == 90.0
+    assert cast(timedelta(seconds=-1.5), float, Rule.EXTENDED) == -1.5
+    assert cast(MyTimedelta(minutes=2), float, Rule.TIMEDELTA_TO_FLOAT) == 120.0
+    assert_aligned(td, float, Rule.TIMEDELTA_TO_FLOAT, True)
 
 
 def test_stdlib_subclass_targets(assert_aligned):

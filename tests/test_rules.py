@@ -30,13 +30,36 @@ def test_rule_composition_and_presets():
     assert (Rule.BOOL_TO_INT & Rule.EXTENDED) == Rule.BOOL_TO_INT
     assert not (Rule.NUMERIC_TO_STR & Rule.BASIC)
     assert (Rule.NUMERIC_TO_STR & Rule.EXTENDED) == Rule.NUMERIC_TO_STR
+    assert not (Rule.DATACLASS_TO_DICT & Rule.BASIC)
+    assert (Rule.DATACLASS_TO_DICT & Rule.EXTENDED) == Rule.DATACLASS_TO_DICT
+    assert not (Rule.NAMEDTUPLE_TO_DICT & Rule.BASIC)
+    assert (Rule.NAMEDTUPLE_TO_DICT & Rule.EXTENDED) == Rule.NAMEDTUPLE_TO_DICT
     assert not (Rule.IGNORE_EXTRA_KEYS & Rule.EXTENDED)
     assert not (Rule.IGNORE_EXTRA_KEYS & Rule.UNSAFE)
     assert (Rule.IGNORE_EXTRA_KEYS & Rule.ALL) == Rule.IGNORE_EXTRA_KEYS
+    assert not (Rule.TIMESTAMP_LOCAL_TIME & Rule.EXTENDED)
+    assert not (Rule.TIMESTAMP_LOCAL_TIME & Rule.UNSAFE)
+    assert not (Rule.TIMESTAMP_LOCAL_TIME & Rule.ALL)
     assert not (Rule.DATETIME_TO_DATE & Rule.EXTENDED)
     assert (Rule.DATETIME_TO_DATE & Rule.UNSAFE) == Rule.DATETIME_TO_DATE
     assert not (Rule.DATETIME_TO_TIME & Rule.EXTENDED)
     assert (Rule.DATETIME_TO_TIME & Rule.UNSAFE) == Rule.DATETIME_TO_TIME
+    for r in (
+        Rule.PATH_TO_STR,
+        Rule.DATETIME_TO_STR,
+        Rule.DATE_TO_STR,
+        Rule.TIME_TO_STR,
+        Rule.ENUM_TO_VALUE,
+        Rule.UUID_TO_BYTES,
+        Rule.BYTES_TO_PATH,
+    ):
+        assert (r & Rule.BASIC) == r
+        assert (r & Rule.EXTENDED) == r
+        assert (r & Rule.UNSAFE) == 0
+    for r in (Rule.TIMEDELTA_TO_FLOAT, Rule.DATETIME_TO_TIMESTAMP):
+        assert not (r & Rule.BASIC)
+        assert (r & Rule.EXTENDED) == r
+        assert (r & Rule.UNSAFE) == 0
     assert Rule.ALL == (Rule.EXTENDED | Rule.UNSAFE | Rule.IGNORE_EXTRA_KEYS)
 
 
@@ -68,8 +91,9 @@ def test_rules_parameter_validation():
         cast(1, int, "STR_TO_INT")  # type: ignore[arg-type]
     with pytest.raises(ValueError):
         cast(1, int, -1)
+    valid_mask = Rule.ALL | Rule.TIMESTAMP_LOCAL_TIME
     with pytest.raises(ValueError, match="Unknown rule bit"):
-        cast(1, int, 1 << Rule.ALL.bit_length())
+        cast(1, int, 1 << valid_mask.bit_length())
     with pytest.raises(ValueError, match="Unknown rule bit"):
         cast(1, int, 1 << 127)
     with pytest.raises(ValueError, match="out of range"):
@@ -90,13 +114,14 @@ def test_rule_presets_and_single_source_integrity():
         combined |= val
 
     assert Rule.NONE == 0
-    assert combined == Rule.ALL
-    assert Rule.ALL.bit_length() <= 128
+    assert combined == (Rule.ALL | Rule.TIMESTAMP_LOCAL_TIME)
+    assert combined.bit_length() <= 128
     assert (Rule.EXTENDED & Rule.BASIC) == Rule.BASIC
     assert Rule.EXTENDED > Rule.BASIC
     assert (Rule.UNSAFE & Rule.EXTENDED) == 0
     assert (Rule.UNSAFE & Rule.IGNORE_EXTRA_KEYS) == 0
     assert (Rule.EXTENDED & Rule.IGNORE_EXTRA_KEYS) == 0
+    assert (Rule.ALL & Rule.TIMESTAMP_LOCAL_TIME) == 0
     assert Rule.ALL == (Rule.EXTENDED | Rule.UNSAFE | Rule.IGNORE_EXTRA_KEYS)
 
     # Upper 64-bit word (hi) rules belong to the expected presets
@@ -149,11 +174,12 @@ def test_rules_128bit_boundary_and_roundtrip():
         with pytest.raises(ValueError, match="out of range"):
             cast(1, int, bad_oob)
 
+    valid_mask = Rule.ALL | Rule.TIMESTAMP_LOCAL_TIME
     unknown_mixed = (1 << 127) | int(Rule.STR_TO_INT)
     with pytest.raises(ValueError, match=r"Unknown rule bit\(s\) in mask: 0x"):
         cast(1, int, unknown_mixed)
     with pytest.raises(ValueError, match="Unknown rule bit"):
-        validate(1, int, 1 << Rule.ALL.bit_length())
+        validate(1, int, 1 << valid_mask.bit_length())
 
 
 def test_rules_iterable_parsing_and_errors():

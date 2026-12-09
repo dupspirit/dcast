@@ -562,6 +562,17 @@ dcast_cast_typeddict(PyObject *obj, const DcastSpec *spec,
         }
     }
 
+    PyObject *record = NULL;
+    int rec_rc = dcast_extract_record_dict(obj, rules, err, &record);
+    if (rec_rc < 0) {
+        return NULL;
+    }
+    if (rec_rc > 0) {
+        PyObject *out = cast_typeddict_from_mapping(record, 1, spec, rules, err, 0);
+        Py_DECREF(record);
+        return out;
+    }
+
     if (dcast_rules_any(rules, DCAST_R_ITER_TO_DICT)) {
         PyObject *iter = dcast_get_generic_iter(obj);
         if (iter == NULL) {

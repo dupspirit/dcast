@@ -85,6 +85,10 @@ def test_caster_immutability_and_repr():
     assert repr(Caster(Rule.NONE)) == "Caster(Rule.NONE)"
     assert repr(Caster(Rule.ALL)) == "Caster(Rule.ALL)"
     assert (
+        repr(Caster(Rule.ALL | Rule.TIMESTAMP_LOCAL_TIME))
+        == "Caster(Rule.ALL | Rule.TIMESTAMP_LOCAL_TIME)"
+    )
+    assert (
         repr(Caster(Rule.BASIC | Rule.FLOAT_TO_INT_TRUNC))
         == "Caster(Rule.BASIC | Rule.FLOAT_TO_INT_TRUNC)"
     )

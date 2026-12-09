@@ -183,6 +183,40 @@ dcast_cast_path(PyObject *obj, const DcastSpec *spec,
         return res;
     }
 
+    if (dcast_rules_any(rules, DCAST_R_BYTES_TO_PATH) &&
+        (PyBytes_Check(obj) || PyByteArray_Check(obj))) {
+        PyObject *decoded = NULL;
+        if (PyBytes_Check(obj)) {
+            char *buf = NULL;
+            Py_ssize_t len = 0;
+            if (PyBytes_AsStringAndSize(obj, &buf, &len) < 0) {
+                return NULL;
+            }
+            decoded = PyUnicode_DecodeUTF8(buf, len, "strict");
+        } else {
+            const char *buf = PyByteArray_AsString(obj);
+            Py_ssize_t len = PyByteArray_Size(obj);
+            decoded = PyUnicode_DecodeUTF8(buf, len, "strict");
+        }
+        if (decoded == NULL) {
+            if (PyErr_ExceptionMatches(PyExc_UnicodeDecodeError)) {
+                PyErr_Clear();
+                dcast_err_set_spec(err, spec, obj);
+                return NULL;
+            }
+            return NULL;
+        }
+        PyObject *res = PyObject_CallFunctionObjArgs(cls, decoded, NULL);
+        Py_DECREF(decoded);
+        if (res == NULL &&
+            (PyErr_ExceptionMatches(PyExc_ValueError) ||
+             PyErr_ExceptionMatches(PyExc_TypeError))) {
+            PyErr_Clear();
+            dcast_err_set_spec(err, spec, obj);
+        }
+        return res;
+    }
+
     dcast_err_set_spec(err, spec, obj);
     return NULL;
 }
@@ -283,6 +317,20 @@ dcast_cast_datetime(PyObject *obj, const DcastSpec *spec,
             }
             return NULL;
         }
+        if (dcast_rules_any(rules, DCAST_R_TIMESTAMP_LOCAL_TIME)) {
+            PyObject *local_res = PyObject_CallMethod(res, "astimezone", NULL);
+            Py_DECREF(res);
+            if (local_res == NULL) {
+                if (PyErr_ExceptionMatches(PyExc_OSError) ||
+                    PyErr_ExceptionMatches(PyExc_OverflowError) ||
+                    PyErr_ExceptionMatches(PyExc_ValueError)) {
+                    dcast_err_set_local_time_exc(
+                        err, "Cannot convert timestamp to local time", obj);
+                }
+                return NULL;
+            }
+            res = local_res;
+        }
         int ok = PyObject_IsInstance(res, cls);
         if (ok < 0) {
             Py_DECREF(res);
@@ -299,9 +347,11 @@ dcast_cast_datetime(PyObject *obj, const DcastSpec *spec,
         PyObject *second = PyObject_GetAttrString(res, "second");
         PyObject *microsecond = PyObject_GetAttrString(res, "microsecond");
         PyObject *tzinfo = PyObject_GetAttrString(res, "tzinfo");
+        PyObject *fold = PyObject_GetAttrString(res, "fold");
         Py_DECREF(res);
         if (year == NULL || month == NULL || day == NULL || hour == NULL ||
-            minute == NULL || second == NULL || microsecond == NULL || tzinfo == NULL) {
+            minute == NULL || second == NULL || microsecond == NULL ||
+            tzinfo == NULL || fold == NULL) {
             Py_XDECREF(year);
             Py_XDECREF(month);
             Py_XDECREF(day);
@@ -310,6 +360,7 @@ dcast_cast_datetime(PyObject *obj, const DcastSpec *spec,
             Py_XDECREF(second);
             Py_XDECREF(microsecond);
             Py_XDECREF(tzinfo);
+            Py_XDECREF(fold);
             return NULL;
         }
         PyObject *sub = PyObject_CallFunctionObjArgs(
@@ -322,6 +373,27 @@ dcast_cast_datetime(PyObject *obj, const DcastSpec *spec,
         Py_DECREF(second);
         Py_DECREF(microsecond);
         Py_DECREF(tzinfo);
+        if (sub == NULL) {
+            Py_DECREF(fold);
+            return NULL;
+        }
+        int has_fold = PyObject_IsTrue(fold);
+        if (has_fold < 0) {
+            Py_DECREF(fold);
+            Py_DECREF(sub);
+            return NULL;
+        }
+        if (has_fold) {
+            PyObject *replace_meth = PyObject_GetAttrString(sub, "replace");
+            Py_DECREF(sub);
+            if (replace_meth == NULL) {
+                Py_DECREF(fold);
+                return NULL;
+            }
+            sub = call_single_kwarg(replace_meth, "fold", fold);
+            Py_DECREF(replace_meth);
+        }
+        Py_DECREF(fold);
         return sub;
     }
 

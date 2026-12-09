@@ -442,3 +442,50 @@ def test_strenum(assert_aligned):
     assert cast(b"dark", Theme, Rule.VALUE_TO_ENUM | Rule.BYTES_TO_STR) is Theme.DARK
     assert_aligned(b"dark", Theme, Rule.VALUE_TO_ENUM, False)
     assert cast("DARK", Theme, Rule.VALUE_TO_ENUM | Rule.NAME_TO_ENUM) is Theme.DARK
+
+
+def test_enum_to_value(assert_aligned):
+    from dcast import MinLen
+
+    class NumStr(Enum):
+        FORTY_TWO = "42"
+        ZERO = 0
+        PAIR = (1, 2)
+
+    class NestedEnum(Enum):
+        INNER = Color.RED
+
+    # Plain Enum -> underlying value type (BASIC)
+    assert_aligned(Color.RED, str, Rule.NONE, False)
+    assert_aligned(Color.RED, str, Rule.ENUM_TO_VALUE, True)
+    assert cast(Color.RED, str) == "red"
+    assert cast(NumStr.ZERO, int) == 0
+    assert cast(NumStr.PAIR, tuple[int, int]) == (1, 2)
+
+    # Precedence: ENUM_TO_VALUE beats ANY_TO_STR and ANY_TO_BOOL under Rule.ALL
+    assert cast(Color.RED, str, Rule.ALL) == "red"
+    assert cast(NumStr.ZERO, bool, Rule.ALL) is False
+
+    # Chained coercion on unwrapped value
+    assert cast(NumStr.FORTY_TWO, int, Rule.ENUM_TO_VALUE | Rule.STR_TO_INT) == 42
+    assert_aligned(NumStr.FORTY_TWO, int, Rule.ENUM_TO_VALUE, False)
+
+    # Literal, Annotated constraints, and Union
+    assert cast(Color.RED, Literal["red"]) == "red"
+    assert_aligned(Color.RED, Literal["red"], Rule.NONE, False)
+    assert cast(Color.RED, Literal[Color.RED]) is Color.RED
+    assert cast(Color.RED, Annotated[str, MinLen(3)]) == "red"
+    assert_aligned(Color.RED, Annotated[str, MinLen(5)], Rule.BASIC, False)
+    assert cast(Color.RED, Color | str) is Color.RED
+    assert cast(Color.RED, str | Color) is Color.RED
+    assert cast(Color.RED, int | str) == "red"
+
+    # Typed Enum subclasses preserve identity on exact match; unwrap when coercing to other types
+    assert cast(Status.OK, int, Rule.BASIC) is Status.OK
+    assert cast(Status.OK, float, Rule.ENUM_TO_VALUE | Rule.INT_TO_FLOAT) == 200.0
+    assert cast(StrColor.RED, str, Rule.BASIC) is StrColor.RED
+
+    # Single-level unwrap: nested Enum does not recurse indefinitely
+    assert cast(NestedEnum.INNER, Color) is Color.RED
+    assert_aligned(NestedEnum.INNER, str, Rule.ENUM_TO_VALUE, False)
+

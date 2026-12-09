@@ -10,6 +10,22 @@ PyObject *dcast_str_uuid_mod = NULL;
 PyObject *dcast_str_UUID_cls = NULL;
 PyObject *dcast_str_datetime_mod = NULL;
 PyObject *dcast_str_datetime_cls = NULL;
+PyObject *dcast_str_date_cls = NULL;
+PyObject *dcast_str_time_cls = NULL;
+PyObject *dcast_str_timedelta_cls = NULL;
+PyObject *dcast_str_pathlib_mod = NULL;
+PyObject *dcast_str_PurePath_cls = NULL;
+PyObject *dcast_str_enum_mod = NULL;
+PyObject *dcast_str_Enum_cls = NULL;
+
+static PyObject *dcast_str_dataclasses_mod = NULL;
+static PyObject *dcast_str_fields = NULL;
+static PyObject *dcast_str_dataclass_fields = NULL;
+static PyObject *dcast_str_name = NULL;
+static PyObject *dcast_str_nt_fields = NULL;
+static PyObject *dcast_str_value = NULL;
+static PyObject *dcast_utc_epoch = NULL;
+static PyObject *dcast_naive_epoch = NULL;
 
 int
 dcast_cast_init(void)
@@ -20,15 +36,48 @@ dcast_cast_init(void)
     dcast_str_UUID_cls = PyUnicode_InternFromString("UUID");
     dcast_str_datetime_mod = PyUnicode_InternFromString("datetime");
     dcast_str_datetime_cls = PyUnicode_InternFromString("datetime");
+    dcast_str_date_cls = PyUnicode_InternFromString("date");
+    dcast_str_time_cls = PyUnicode_InternFromString("time");
+    dcast_str_timedelta_cls = PyUnicode_InternFromString("timedelta");
+    dcast_str_pathlib_mod = PyUnicode_InternFromString("pathlib");
+    dcast_str_PurePath_cls = PyUnicode_InternFromString("PurePath");
+    dcast_str_enum_mod = PyUnicode_InternFromString("enum");
+    dcast_str_Enum_cls = PyUnicode_InternFromString("Enum");
+    dcast_str_dataclasses_mod = PyUnicode_InternFromString("dataclasses");
+    dcast_str_fields = PyUnicode_InternFromString("fields");
+    dcast_str_dataclass_fields = PyUnicode_InternFromString("__dataclass_fields__");
+    dcast_str_name = PyUnicode_InternFromString("name");
+    dcast_str_nt_fields = PyUnicode_InternFromString("_fields");
+    dcast_str_value = PyUnicode_InternFromString("value");
     if (dcast_str_decimal_mod == NULL || dcast_str_Decimal_cls == NULL ||
         dcast_str_uuid_mod == NULL || dcast_str_UUID_cls == NULL ||
-        dcast_str_datetime_mod == NULL || dcast_str_datetime_cls == NULL) {
+        dcast_str_datetime_mod == NULL || dcast_str_datetime_cls == NULL ||
+        dcast_str_date_cls == NULL || dcast_str_time_cls == NULL ||
+        dcast_str_timedelta_cls == NULL || dcast_str_pathlib_mod == NULL ||
+        dcast_str_PurePath_cls == NULL || dcast_str_enum_mod == NULL ||
+        dcast_str_Enum_cls == NULL || dcast_str_dataclasses_mod == NULL ||
+        dcast_str_fields == NULL || dcast_str_dataclass_fields == NULL ||
+        dcast_str_name == NULL || dcast_str_nt_fields == NULL ||
+        dcast_str_value == NULL) {
         Py_CLEAR(dcast_str_decimal_mod);
         Py_CLEAR(dcast_str_Decimal_cls);
         Py_CLEAR(dcast_str_uuid_mod);
         Py_CLEAR(dcast_str_UUID_cls);
         Py_CLEAR(dcast_str_datetime_mod);
         Py_CLEAR(dcast_str_datetime_cls);
+        Py_CLEAR(dcast_str_date_cls);
+        Py_CLEAR(dcast_str_time_cls);
+        Py_CLEAR(dcast_str_timedelta_cls);
+        Py_CLEAR(dcast_str_pathlib_mod);
+        Py_CLEAR(dcast_str_PurePath_cls);
+        Py_CLEAR(dcast_str_enum_mod);
+        Py_CLEAR(dcast_str_Enum_cls);
+        Py_CLEAR(dcast_str_dataclasses_mod);
+        Py_CLEAR(dcast_str_fields);
+        Py_CLEAR(dcast_str_dataclass_fields);
+        Py_CLEAR(dcast_str_name);
+        Py_CLEAR(dcast_str_nt_fields);
+        Py_CLEAR(dcast_str_value);
         return -1;
     }
     return 0;
@@ -119,6 +168,119 @@ dcast_decimal_to_finite_float(PyObject *obj)
     return converted;
 }
 
+static int
+ensure_datetime_epochs(void)
+{
+    if (dcast_utc_epoch != NULL && dcast_naive_epoch != NULL) {
+        return 0;
+    }
+    PyObject *mod = PyImport_GetModule(dcast_str_datetime_mod);
+    if (mod == NULL) {
+        if (!PyErr_Occurred()) {
+            mod = PyImport_Import(dcast_str_datetime_mod);
+        }
+        if (mod == NULL) {
+            return -1;
+        }
+    }
+    PyObject *dt_cls = PyObject_GetAttr(mod, dcast_str_datetime_cls);
+    PyObject *tz_cls = PyObject_GetAttrString(mod, "timezone");
+    Py_DECREF(mod);
+    if (dt_cls == NULL || tz_cls == NULL) {
+        Py_XDECREF(dt_cls);
+        Py_XDECREF(tz_cls);
+        return -1;
+    }
+    PyObject *utc = PyObject_GetAttrString(tz_cls, "utc");
+    Py_DECREF(tz_cls);
+    if (utc == NULL) {
+        Py_DECREF(dt_cls);
+        return -1;
+    }
+    PyObject *naive = PyObject_CallFunction(dt_cls, "iii", 1970, 1, 1);
+    PyObject *aware = PyObject_CallFunction(dt_cls, "iiiiiiiO", 1970, 1, 1, 0, 0, 0, 0, utc);
+    Py_DECREF(dt_cls);
+    Py_DECREF(utc);
+    if (naive == NULL || aware == NULL) {
+        Py_XDECREF(naive);
+        Py_XDECREF(aware);
+        return -1;
+    }
+    dcast_naive_epoch = naive;
+    dcast_utc_epoch = aware;
+    return 0;
+}
+
+void
+dcast_err_set_local_time_exc(DcastError *err, const char *action, PyObject *obj)
+{
+    PyObject *etype = NULL;
+    PyObject *eval = NULL;
+    PyObject *etb = NULL;
+    PyErr_Fetch(&etype, &eval, &etb);
+    if (err != NULL) {
+        PyErr_NormalizeException(&etype, &eval, &etb);
+        PyObject *type_name = (etype != NULL) ? PyObject_GetAttrString(etype, "__name__") : NULL;
+        if (type_name == NULL) {
+            PyErr_Clear();
+        }
+        if (type_name != NULL && eval != NULL) {
+            dcast_err_set_msg(err, "%s %R (%S: %S)", action, obj, type_name, eval);
+        } else if (eval != NULL) {
+            dcast_err_set_msg(err, "%s %R (%S)", action, obj, eval);
+        } else {
+            dcast_err_set_msg(err, "%s %R", action, obj);
+        }
+        Py_XDECREF(type_name);
+    }
+    Py_XDECREF(etype);
+    Py_XDECREF(eval);
+    Py_XDECREF(etb);
+}
+
+/*
+ * Convert a datetime instance to Unix epoch seconds (float).
+ * Aware datetimes always use their tzinfo offset via UTC epoch subtraction.
+ * Naive datetimes are treated as UTC by default, or as local time via
+ * obj.timestamp() when TIMESTAMP_LOCAL_TIME is set.
+ * Uses epoch subtraction for UTC/aware so pre-1970 timestamps work portably on Windows.
+ */
+PyObject *
+dcast_datetime_to_timestamp(PyObject *obj, DcastRules rules, DcastError *err)
+{
+    PyObject *utcoff = PyObject_CallMethod(obj, "utcoffset", NULL);
+    if (utcoff == NULL) {
+        return NULL;
+    }
+    int is_naive = (utcoff == Py_None);
+    Py_DECREF(utcoff);
+
+    if (is_naive && dcast_rules_any(rules, DCAST_R_TIMESTAMP_LOCAL_TIME)) {
+        PyObject *res = PyObject_CallMethod(obj, "timestamp", NULL);
+        if (res == NULL &&
+            (PyErr_ExceptionMatches(PyExc_OSError) ||
+             PyErr_ExceptionMatches(PyExc_OverflowError) ||
+             PyErr_ExceptionMatches(PyExc_ValueError))) {
+            dcast_err_set_local_time_exc(
+                err, "Cannot convert naive datetime to local timestamp", obj);
+        }
+        return res;
+    }
+
+    if (ensure_datetime_epochs() < 0) {
+        return NULL;
+    }
+    PyObject *epoch = is_naive ? dcast_naive_epoch : dcast_utc_epoch;
+
+    PyObject *delta = PyNumber_Subtract(obj, epoch);
+    if (delta == NULL) {
+        return NULL;
+    }
+    PyObject *res = PyObject_CallMethod(delta, "total_seconds", NULL);
+    Py_DECREF(delta);
+    return res;
+}
+
 PyObject *
 dcast_call_kwargs(PyObject *cls, PyObject *kwargs)
 {
@@ -160,12 +322,196 @@ dcast_get_generic_iter(PyObject *obj)
     return iter;
 }
 
+static int
+extract_dataclass_dict(PyObject *obj, DcastError *err, PyObject **out_dict)
+{
+    if (is_known_builtin_exact(obj) || PyType_Check(obj)) {
+        return 0;
+    }
+
+    PyObject *dc_fields = PyObject_GetAttr((PyObject *)Py_TYPE(obj),
+                                           dcast_str_dataclass_fields);
+    if (dc_fields == NULL) {
+        if (PyErr_ExceptionMatches(PyExc_AttributeError)) {
+            PyErr_Clear();
+            return 0;
+        }
+        return -1;
+    }
+    int is_dict = PyDict_Check(dc_fields);
+    Py_DECREF(dc_fields);
+    if (!is_dict) {
+        return 0;
+    }
+
+    PyObject *mod = PyImport_GetModule(dcast_str_dataclasses_mod);
+    if (mod == NULL) {
+        return PyErr_Occurred() ? -1 : 0;
+    }
+    PyObject *fields = PyObject_CallMethodObjArgs(mod, dcast_str_fields, obj, NULL);
+    Py_DECREF(mod);
+    if (fields == NULL) {
+        return -1;
+    }
+    if (!PyTuple_Check(fields)) {
+        Py_DECREF(fields);
+        return 0;
+    }
+
+    PyObject *out = PyDict_New();
+    if (out == NULL) {
+        Py_DECREF(fields);
+        return -1;
+    }
+
+    Py_ssize_t n = PyTuple_Size(fields);
+    for (Py_ssize_t i = 0; i < n; i++) {
+        PyObject *f = PyTuple_GetItem(fields, i);
+        if (f == NULL) {
+            Py_DECREF(fields);
+            Py_DECREF(out);
+            return -1;
+        }
+        PyObject *name = PyObject_GetAttr(f, dcast_str_name);
+        if (name == NULL) {
+            Py_DECREF(fields);
+            Py_DECREF(out);
+            return -1;
+        }
+        PyObject *val = PyObject_GetAttr(obj, name);
+        if (val == NULL) {
+            if (PyErr_ExceptionMatches(PyExc_AttributeError)) {
+                PyErr_Clear();
+                dcast_err_set_msg(err, "Missing field %R", name);
+            }
+            Py_DECREF(name);
+            Py_DECREF(fields);
+            Py_DECREF(out);
+            return -1;
+        }
+        int rc = PyDict_SetItem(out, name, val);
+        Py_DECREF(name);
+        Py_DECREF(val);
+        if (rc < 0) {
+            Py_DECREF(fields);
+            Py_DECREF(out);
+            return -1;
+        }
+    }
+
+    Py_DECREF(fields);
+    *out_dict = out;
+    return 1;
+}
+
+static int
+extract_namedtuple_dict(PyObject *obj, PyObject **out_dict)
+{
+    if (!PyTuple_Check(obj) || PyTuple_CheckExact(obj)) {
+        return 0;
+    }
+
+    PyObject *fields = PyObject_GetAttr((PyObject *)Py_TYPE(obj),
+                                        dcast_str_nt_fields);
+    if (fields == NULL) {
+        if (PyErr_ExceptionMatches(PyExc_AttributeError)) {
+            PyErr_Clear();
+            return 0;
+        }
+        return -1;
+    }
+
+    Py_ssize_t n = PyTuple_Size(obj);
+    if (!PyTuple_Check(fields) || PyTuple_Size(fields) != n) {
+        Py_DECREF(fields);
+        return 0;
+    }
+
+    for (Py_ssize_t i = 0; i < n; i++) {
+        PyObject *fname = PyTuple_GetItem(fields, i);
+        if (fname == NULL || !PyUnicode_Check(fname)) {
+            Py_DECREF(fields);
+            return fname == NULL ? -1 : 0;
+        }
+    }
+
+    PyObject *out = PyDict_New();
+    if (out == NULL) {
+        Py_DECREF(fields);
+        return -1;
+    }
+
+    for (Py_ssize_t i = 0; i < n; i++) {
+        PyObject *fname = PyTuple_GetItem(fields, i);
+        PyObject *val = PyTuple_GetItem(obj, i);
+        if (fname == NULL || val == NULL || PyDict_SetItem(out, fname, val) < 0) {
+            Py_DECREF(fields);
+            Py_DECREF(out);
+            return -1;
+        }
+    }
+
+    Py_DECREF(fields);
+    *out_dict = out;
+    return 1;
+}
+
+int
+dcast_extract_record_dict(PyObject *obj, DcastRules rules,
+                          DcastError *err, PyObject **out_dict)
+{
+    *out_dict = NULL;
+    if (dcast_rules_any(rules, DCAST_R_DATACLASS_TO_DICT)) {
+        int rc = extract_dataclass_dict(obj, err, out_dict);
+        if (rc != 0) {
+            return rc;
+        }
+    }
+    if (dcast_rules_any(rules, DCAST_R_NAMEDTUPLE_TO_DICT)) {
+        int rc = extract_namedtuple_dict(obj, out_dict);
+        if (rc != 0) {
+            return rc;
+        }
+    }
+    return 0;
+}
+
 PyObject *
 dcast_cast_spec(PyObject *obj, const DcastSpec *spec,
                     DcastRules rules, DcastError *err)
 {
     if (Py_EnterRecursiveCall(" while casting obj")) {
         return NULL;
+    }
+
+    if (dcast_rules_any(rules, DCAST_R_ENUM_TO_VALUE) &&
+        spec->kind != SPEC_ANY &&
+        spec->kind != SPEC_UNION &&
+        spec->kind != SPEC_CONSTRAINED) {
+        int is_enum = dcast_is_stdlib_instance(obj, dcast_str_enum_mod, dcast_str_Enum_cls);
+        if (is_enum < 0) {
+            Py_LeaveRecursiveCall();
+            return NULL;
+        }
+        if (is_enum) {
+            int exact = dcast_validate_spec(obj, spec, DCAST_RULES_NONE);
+            if (exact < 0) {
+                Py_LeaveRecursiveCall();
+                return NULL;
+            }
+            if (!exact) {
+                PyObject *val = PyObject_GetAttr(obj, dcast_str_value);
+                if (val == NULL) {
+                    Py_LeaveRecursiveCall();
+                    return NULL;
+                }
+                DcastRules next_rules = dcast_rules_andnot(rules, DCAST_R_ENUM_TO_VALUE);
+                PyObject *res = dcast_cast_spec(val, spec, next_rules, err);
+                Py_DECREF(val);
+                Py_LeaveRecursiveCall();
+                return res;
+            }
+        }
     }
 
     PyObject *result = NULL;

@@ -32,10 +32,15 @@ typedef struct {
     X(BOOL_TO_STR)               \
     X(BYTES_TO_STR)              \
     X(UUID_TO_STR)               \
+    X(PATH_TO_STR)               \
+    X(DATETIME_TO_STR)           \
+    X(DATE_TO_STR)               \
+    X(TIME_TO_STR)               \
     X(ANY_TO_STR)                \
     X(BYTEARRAY_TO_BYTES)        \
     X(MEMORYVIEW_TO_BYTES)       \
     X(STR_TO_BYTES)              \
+    X(UUID_TO_BYTES)             \
     X(BYTES_TO_BYTEARRAY)        \
     X(MEMORYVIEW_TO_BYTEARRAY)   \
     X(STR_TO_BYTEARRAY)          \
@@ -54,11 +59,14 @@ typedef struct {
     X(STR_TO_SET)                \
     X(MAP_TO_DICT)               \
     X(ITER_TO_DICT)              \
+    X(DATACLASS_TO_DICT)         \
+    X(NAMEDTUPLE_TO_DICT)        \
     X(MAP_TO_DATACLASS)          \
     X(SEQ_TO_DATACLASS)          \
     X(ITER_TO_DATACLASS)         \
     X(VALUE_TO_ENUM)             \
     X(NAME_TO_ENUM)              \
+    X(ENUM_TO_VALUE)             \
     X(MAP_TO_NAMEDTUPLE)         \
     X(SEQ_TO_NAMEDTUPLE)         \
     X(ITER_TO_NAMEDTUPLE)        \
@@ -71,15 +79,19 @@ typedef struct {
     X(BYTES_TO_UUID)             \
     X(INT_TO_UUID)               \
     X(STR_TO_PATH)               \
+    X(BYTES_TO_PATH)             \
     X(STR_TO_DATETIME)           \
     X(DATE_TO_DATETIME)          \
     X(TIMESTAMP_TO_DATETIME)     \
+    X(DATETIME_TO_TIMESTAMP)     \
     X(STR_TO_DATE)               \
     X(DATETIME_TO_DATE)          \
     X(STR_TO_TIME)               \
     X(DATETIME_TO_TIME)          \
     X(NUMERIC_TO_TIMEDELTA)      \
-    X(STR_TO_TIMEDELTA)
+    X(STR_TO_TIMEDELTA)          \
+    X(TIMEDELTA_TO_FLOAT)        \
+    X(TIMESTAMP_LOCAL_TIME)
 
 enum {
 #define DCAST_ENUM_BIT(name) DCAST_BIT_##name,
@@ -114,10 +126,15 @@ typedef char dcast_rule_count_must_fit_128[(DCAST_RULE_COUNT <= 128) ? 1 : -1];
 #define DCAST_R_BOOL_TO_STR              DCAST_RULE_MASK(DCAST_BIT_BOOL_TO_STR)
 #define DCAST_R_BYTES_TO_STR             DCAST_RULE_MASK(DCAST_BIT_BYTES_TO_STR)
 #define DCAST_R_UUID_TO_STR              DCAST_RULE_MASK(DCAST_BIT_UUID_TO_STR)
+#define DCAST_R_PATH_TO_STR              DCAST_RULE_MASK(DCAST_BIT_PATH_TO_STR)
+#define DCAST_R_DATETIME_TO_STR          DCAST_RULE_MASK(DCAST_BIT_DATETIME_TO_STR)
+#define DCAST_R_DATE_TO_STR              DCAST_RULE_MASK(DCAST_BIT_DATE_TO_STR)
+#define DCAST_R_TIME_TO_STR              DCAST_RULE_MASK(DCAST_BIT_TIME_TO_STR)
 #define DCAST_R_ANY_TO_STR               DCAST_RULE_MASK(DCAST_BIT_ANY_TO_STR)
 #define DCAST_R_BYTEARRAY_TO_BYTES       DCAST_RULE_MASK(DCAST_BIT_BYTEARRAY_TO_BYTES)
 #define DCAST_R_MEMORYVIEW_TO_BYTES      DCAST_RULE_MASK(DCAST_BIT_MEMORYVIEW_TO_BYTES)
 #define DCAST_R_STR_TO_BYTES             DCAST_RULE_MASK(DCAST_BIT_STR_TO_BYTES)
+#define DCAST_R_UUID_TO_BYTES            DCAST_RULE_MASK(DCAST_BIT_UUID_TO_BYTES)
 #define DCAST_R_BYTES_TO_BYTEARRAY       DCAST_RULE_MASK(DCAST_BIT_BYTES_TO_BYTEARRAY)
 #define DCAST_R_MEMORYVIEW_TO_BYTEARRAY  DCAST_RULE_MASK(DCAST_BIT_MEMORYVIEW_TO_BYTEARRAY)
 #define DCAST_R_STR_TO_BYTEARRAY         DCAST_RULE_MASK(DCAST_BIT_STR_TO_BYTEARRAY)
@@ -136,11 +153,14 @@ typedef char dcast_rule_count_must_fit_128[(DCAST_RULE_COUNT <= 128) ? 1 : -1];
 #define DCAST_R_STR_TO_SET               DCAST_RULE_MASK(DCAST_BIT_STR_TO_SET)
 #define DCAST_R_MAP_TO_DICT              DCAST_RULE_MASK(DCAST_BIT_MAP_TO_DICT)
 #define DCAST_R_ITER_TO_DICT             DCAST_RULE_MASK(DCAST_BIT_ITER_TO_DICT)
+#define DCAST_R_DATACLASS_TO_DICT        DCAST_RULE_MASK(DCAST_BIT_DATACLASS_TO_DICT)
+#define DCAST_R_NAMEDTUPLE_TO_DICT       DCAST_RULE_MASK(DCAST_BIT_NAMEDTUPLE_TO_DICT)
 #define DCAST_R_MAP_TO_DATACLASS         DCAST_RULE_MASK(DCAST_BIT_MAP_TO_DATACLASS)
 #define DCAST_R_SEQ_TO_DATACLASS         DCAST_RULE_MASK(DCAST_BIT_SEQ_TO_DATACLASS)
 #define DCAST_R_ITER_TO_DATACLASS        DCAST_RULE_MASK(DCAST_BIT_ITER_TO_DATACLASS)
 #define DCAST_R_VALUE_TO_ENUM            DCAST_RULE_MASK(DCAST_BIT_VALUE_TO_ENUM)
 #define DCAST_R_NAME_TO_ENUM             DCAST_RULE_MASK(DCAST_BIT_NAME_TO_ENUM)
+#define DCAST_R_ENUM_TO_VALUE            DCAST_RULE_MASK(DCAST_BIT_ENUM_TO_VALUE)
 #define DCAST_R_MAP_TO_NAMEDTUPLE        DCAST_RULE_MASK(DCAST_BIT_MAP_TO_NAMEDTUPLE)
 #define DCAST_R_SEQ_TO_NAMEDTUPLE        DCAST_RULE_MASK(DCAST_BIT_SEQ_TO_NAMEDTUPLE)
 #define DCAST_R_ITER_TO_NAMEDTUPLE       DCAST_RULE_MASK(DCAST_BIT_ITER_TO_NAMEDTUPLE)
@@ -153,15 +173,19 @@ typedef char dcast_rule_count_must_fit_128[(DCAST_RULE_COUNT <= 128) ? 1 : -1];
 #define DCAST_R_BYTES_TO_UUID            DCAST_RULE_MASK(DCAST_BIT_BYTES_TO_UUID)
 #define DCAST_R_INT_TO_UUID              DCAST_RULE_MASK(DCAST_BIT_INT_TO_UUID)
 #define DCAST_R_STR_TO_PATH              DCAST_RULE_MASK(DCAST_BIT_STR_TO_PATH)
+#define DCAST_R_BYTES_TO_PATH            DCAST_RULE_MASK(DCAST_BIT_BYTES_TO_PATH)
 #define DCAST_R_STR_TO_DATETIME          DCAST_RULE_MASK(DCAST_BIT_STR_TO_DATETIME)
 #define DCAST_R_DATE_TO_DATETIME         DCAST_RULE_MASK(DCAST_BIT_DATE_TO_DATETIME)
 #define DCAST_R_TIMESTAMP_TO_DATETIME    DCAST_RULE_MASK(DCAST_BIT_TIMESTAMP_TO_DATETIME)
+#define DCAST_R_DATETIME_TO_TIMESTAMP    DCAST_RULE_MASK(DCAST_BIT_DATETIME_TO_TIMESTAMP)
 #define DCAST_R_STR_TO_DATE              DCAST_RULE_MASK(DCAST_BIT_STR_TO_DATE)
 #define DCAST_R_DATETIME_TO_DATE         DCAST_RULE_MASK(DCAST_BIT_DATETIME_TO_DATE)
 #define DCAST_R_STR_TO_TIME              DCAST_RULE_MASK(DCAST_BIT_STR_TO_TIME)
 #define DCAST_R_DATETIME_TO_TIME         DCAST_RULE_MASK(DCAST_BIT_DATETIME_TO_TIME)
 #define DCAST_R_NUMERIC_TO_TIMEDELTA     DCAST_RULE_MASK(DCAST_BIT_NUMERIC_TO_TIMEDELTA)
 #define DCAST_R_STR_TO_TIMEDELTA         DCAST_RULE_MASK(DCAST_BIT_STR_TO_TIMEDELTA)
+#define DCAST_R_TIMEDELTA_TO_FLOAT       DCAST_RULE_MASK(DCAST_BIT_TIMEDELTA_TO_FLOAT)
+#define DCAST_R_TIMESTAMP_LOCAL_TIME     DCAST_RULE_MASK(DCAST_BIT_TIMESTAMP_LOCAL_TIME)
 
 #define DCAST_BASIC_RULE_LIST(X) \
     X(INT_TO_BOOL)               \
@@ -175,9 +199,14 @@ typedef char dcast_rule_count_must_fit_128[(DCAST_RULE_COUNT <= 128) ? 1 : -1];
     X(STR_TO_COMPLEX)            \
     X(BYTES_TO_STR)              \
     X(UUID_TO_STR)               \
+    X(PATH_TO_STR)               \
+    X(DATETIME_TO_STR)           \
+    X(DATE_TO_STR)               \
+    X(TIME_TO_STR)               \
     X(BYTEARRAY_TO_BYTES)        \
     X(MEMORYVIEW_TO_BYTES)       \
     X(STR_TO_BYTES)              \
+    X(UUID_TO_BYTES)             \
     X(BYTES_TO_BYTEARRAY)        \
     X(MEMORYVIEW_TO_BYTEARRAY)   \
     X(STR_TO_BYTEARRAY)          \
@@ -190,6 +219,7 @@ typedef char dcast_rule_count_must_fit_128[(DCAST_RULE_COUNT <= 128) ? 1 : -1];
     X(MAP_TO_DATACLASS)          \
     X(SEQ_TO_DATACLASS)          \
     X(VALUE_TO_ENUM)             \
+    X(ENUM_TO_VALUE)             \
     X(MAP_TO_NAMEDTUPLE)         \
     X(SEQ_TO_NAMEDTUPLE)         \
     X(INT_TO_DECIMAL)            \
@@ -197,6 +227,7 @@ typedef char dcast_rule_count_must_fit_128[(DCAST_RULE_COUNT <= 128) ? 1 : -1];
     X(STR_TO_UUID)               \
     X(BYTES_TO_UUID)             \
     X(STR_TO_PATH)               \
+    X(BYTES_TO_PATH)             \
     X(STR_TO_DATETIME)           \
     X(STR_TO_DATE)               \
     X(STR_TO_TIME)               \
@@ -216,6 +247,8 @@ typedef char dcast_rule_count_must_fit_128[(DCAST_RULE_COUNT <= 128) ? 1 : -1];
     X(ITER_TO_TUPLE)             \
     X(ITER_TO_SET)               \
     X(ITER_TO_DICT)              \
+    X(DATACLASS_TO_DICT)         \
+    X(NAMEDTUPLE_TO_DICT)        \
     X(ITER_TO_DATACLASS)         \
     X(NAME_TO_ENUM)              \
     X(ITER_TO_NAMEDTUPLE)        \
@@ -223,7 +256,9 @@ typedef char dcast_rule_count_must_fit_128[(DCAST_RULE_COUNT <= 128) ? 1 : -1];
     X(BOOL_TO_DECIMAL)           \
     X(INT_TO_UUID)               \
     X(DATE_TO_DATETIME)          \
-    X(TIMESTAMP_TO_DATETIME)
+    X(TIMESTAMP_TO_DATETIME)     \
+    X(DATETIME_TO_TIMESTAMP)     \
+    X(TIMEDELTA_TO_FLOAT)
 
 #define DCAST_UNSAFE_RULE_LIST(X) \
     X(ANY_TO_BOOL)               \
@@ -255,11 +290,16 @@ typedef char dcast_rule_count_must_fit_128[(DCAST_RULE_COUNT <= 128) ? 1 : -1];
 #define DCAST_RULES_UNSAFE_HI (0ULL DCAST_UNSAFE_RULE_LIST(DCAST_OR_HI))
 #define DCAST_RULES_UNSAFE ((DcastRules){ DCAST_RULES_UNSAFE_LO, DCAST_RULES_UNSAFE_HI })
 
-#define DCAST_RULES_ALL_LO \
+#define DCAST_RULES_VALID_LO \
     ((DCAST_RULE_COUNT) >= 64 ? ~0ULL : ((1ULL << ((DCAST_RULE_COUNT) & 63)) - 1ULL))
-#define DCAST_RULES_ALL_HI \
+#define DCAST_RULES_VALID_HI \
     ((DCAST_RULE_COUNT) <= 64 ? 0ULL : \
      ((DCAST_RULE_COUNT) == 128 ? ~0ULL : ((1ULL << ((DCAST_RULE_COUNT) & 63)) - 1ULL)))
+#define DCAST_RULES_VALID ((DcastRules){ DCAST_RULES_VALID_LO, DCAST_RULES_VALID_HI })
+
+/* ALL includes every coercion rule and permissive policy, excluding behavioral mode flags. */
+#define DCAST_RULES_ALL_LO (DCAST_RULES_VALID_LO & ~DCAST_BIT_LO(DCAST_BIT_TIMESTAMP_LOCAL_TIME))
+#define DCAST_RULES_ALL_HI (DCAST_RULES_VALID_HI & ~DCAST_BIT_HI(DCAST_BIT_TIMESTAMP_LOCAL_TIME))
 #define DCAST_RULES_ALL ((DcastRules){ DCAST_RULES_ALL_LO, DCAST_RULES_ALL_HI })
 
 static inline int

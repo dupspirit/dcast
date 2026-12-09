@@ -59,13 +59,13 @@ user = cast(["Bob", "25", ("dev",)], User)
 # User(name='Bob', age=25, tags=['dev'])
 
 # Strict casting with Rule.NONE (or custom rule combinations)
-cast(42, int, Rule.NONE)                             # 42
-cast(3.7, int, Rule.BASIC | Rule.FLOAT_TO_INT_TRUNC)  # 3
+cast(42, int, Rule.NONE)                 # 42
+cast(3.7, int, Rule.FLOAT_TO_INT_TRUNC)  # 3
 
 # Caster with pre-configured rules
 strict_caster = Caster(Rule.NONE)
-strict_caster.validate(User("Alice", 30), User)          # True
-strict_caster.cast(User("Alice", 30), User)              # User(name='Alice', age=30, tags=[])
+strict_caster.validate(User("Alice", 30), User)  # True
+strict_caster.cast(User("Alice", 30), User)      # User(name='Alice', age=30, tags=[])
 
 # Invalid input raises ValidationError (subclass of ValueError)
 try:
@@ -193,7 +193,7 @@ All coercion flags are members of `Rule` (`IntFlag`, e.g., `Rule.STR_TO_INT`) an
 - **`BASIC`**: Safe, predictable coercions (all `BASIC` rules in the tables below).
 - **`EXTENDED`**: `BASIC` plus all `EXTENDED` rules in the tables below.
 - **`UNSAFE`**: Standalone category mask of all `UNSAFE` rules in the tables below (does not include `BASIC` or `EXTENDED`).
-- **`ALL`**: `EXTENDED | UNSAFE | IGNORE_EXTRA_KEYS` (all defined coercion rules and policy flags).
+- **`ALL`**: `EXTENDED | UNSAFE | IGNORE_EXTRA_KEYS` (all defined coercion rules and permissive policy flags; excludes behavioral mode flags such as `TIMESTAMP_LOCAL_TIME`).
 
 ### Rule Invariants
 
@@ -233,10 +233,15 @@ The **Preset** column indicates which preset introduces each rule. `BASIC` is a 
 | `BOOL_TO_STR` | `EXTENDED` | `bool` → `"True"` / `"False"` |
 | `BYTES_TO_STR` | `BASIC` | `bytes` / `bytearray` → strict UTF-8 decode |
 | `UUID_TO_STR` | `BASIC` | `UUID` → `str(x)` |
+| `PATH_TO_STR` | `BASIC` | `PurePath` / `Path` → `str(x)` |
+| `DATETIME_TO_STR` | `BASIC` | `datetime` → `x.isoformat()` |
+| `DATE_TO_STR` | `BASIC` | `date` (non-`datetime`) → `x.isoformat()` |
+| `TIME_TO_STR` | `BASIC` | `time` → `x.isoformat()` |
 | `ANY_TO_STR` | `UNSAFE` | Any object via `str(obj)` |
 | `BYTEARRAY_TO_BYTES` | `BASIC` | `bytearray` → `bytes` |
 | `MEMORYVIEW_TO_BYTES` | `BASIC` | `memoryview` → `bytes` (rejects released views) |
 | `STR_TO_BYTES` | `BASIC` | `str` → UTF-8 encode |
+| `UUID_TO_BYTES` | `BASIC` | `UUID` → `x.bytes` (16-byte `bytes`) |
 | `BYTES_TO_BYTEARRAY` | `BASIC` | `bytes` → `bytearray` |
 | `MEMORYVIEW_TO_BYTEARRAY` | `BASIC` | `memoryview` → `bytearray` (rejects released views) |
 | `STR_TO_BYTEARRAY` | `BASIC` | `str` → UTF-8 encode |
@@ -260,6 +265,8 @@ The **Preset** column indicates which preset introduces each rule. `BASIC` is a 
 | `STR_TO_SET` | `UNSAFE` | `str` → `set(s)` / `frozenset(s)` |
 | `MAP_TO_DICT` | `BASIC` | Any `collections.abc.Mapping` → `dict` |
 | `ITER_TO_DICT` | `EXTENDED` | Iterable of 2-item `tuple`/`list` pairs (excl. `str`, `bytes`, `bytearray`, `Mapping`) → `dict` |
+| `DATACLASS_TO_DICT` | `EXTENDED` | `dataclass` instance → `dict` / `TypedDict` (field extraction; nested casting is type-directed) |
+| `NAMEDTUPLE_TO_DICT` | `EXTENDED` | `NamedTuple` instance → `dict` / `TypedDict` (field extraction; nested casting is type-directed) |
 
 #### Composite Types
 
@@ -270,6 +277,7 @@ The **Preset** column indicates which preset introduces each rule. `BASIC` is a 
 | `ITER_TO_DATACLASS` | `EXTENDED` | Any iterable (excl. `str`, `bytes`, `bytearray`, `Mapping`) → dataclass (positional non-`kw_only` fields) |
 | `VALUE_TO_ENUM` | `BASIC` | Member value via `EnumCls(obj)` (for typed enums like `IntEnum`/`StrEnum`, coerces `obj` through the mixin type under active rules first) |
 | `NAME_TO_ENUM` | `EXTENDED` | Member name string via `EnumCls[name]` |
+| `ENUM_TO_VALUE` | `BASIC` | `Enum` member → unwrap `x.value` and cast to target type under active rules |
 | `MAP_TO_NAMEDTUPLE` | `BASIC` | `dict` or `Mapping` → NamedTuple (keyword fields) |
 | `SEQ_TO_NAMEDTUPLE` | `BASIC` | `list` or `tuple` → NamedTuple (positional fields) |
 | `ITER_TO_NAMEDTUPLE` | `EXTENDED` | Any iterable (excl. `str`, `bytes`, `bytearray`, `Mapping`) → NamedTuple (positional fields) |
@@ -286,21 +294,25 @@ The **Preset** column indicates which preset introduces each rule. `BASIC` is a 
 | `BYTES_TO_UUID` | `BASIC` | 16-byte `bytes` / `bytearray` → `UUID(bytes=...)` |
 | `INT_TO_UUID` | `EXTENDED` | 128-bit non-negative `int` (non-`bool`) → `UUID(int=x)` |
 | `STR_TO_PATH` | `BASIC` | `str` → `Path(s)` |
+| `BYTES_TO_PATH` | `BASIC` | `bytes` / `bytearray` → strict UTF-8 decode → `Path(s)` |
 | `STR_TO_DATETIME` | `BASIC` | Trimmed ISO-8601 `str` → `datetime.fromisoformat(s)` |
 | `DATE_TO_DATETIME` | `EXTENDED` | `date` (non-`datetime`) → naive `datetime(y, m, d)` |
-| `TIMESTAMP_TO_DATETIME` | `EXTENDED` | Finite `int` / `float` (non-`bool`) → UTC-aware `datetime.fromtimestamp(x, tz=timezone.utc)` |
+| `TIMESTAMP_TO_DATETIME` | `EXTENDED` | Finite `int` / `float` (non-`bool`) → UTC-aware `datetime` (or local-aware via `.astimezone()` with `TIMESTAMP_LOCAL_TIME`) |
+| `DATETIME_TO_TIMESTAMP` | `EXTENDED` | `datetime` → Unix epoch seconds `float` (naive treated as UTC, or local time with `TIMESTAMP_LOCAL_TIME`) |
 | `STR_TO_DATE` | `BASIC` | Trimmed ISO-8601 `str` → `date.fromisoformat(s)` |
 | `DATETIME_TO_DATE` | `UNSAFE` | `datetime` → `x.date()` (drops time & tz) |
 | `STR_TO_TIME` | `BASIC` | Trimmed ISO-8601 `str` → `time.fromisoformat(s)` |
 | `DATETIME_TO_TIME` | `UNSAFE` | `datetime` → `x.time()` (drops date & tz) |
 | `NUMERIC_TO_TIMEDELTA` | `BASIC` | Finite `int`, `float`, or `Decimal` (non-`bool`) seconds → `timedelta(seconds=x)` |
 | `STR_TO_TIMEDELTA` | `BASIC` | Trimmed ISO-8601 duration (excl. `Y`/`M`) or finite numeric seconds `str` → `timedelta` |
+| `TIMEDELTA_TO_FLOAT` | `EXTENDED` | `timedelta` → `x.total_seconds()` (`float`) |
 
 #### Policy Flags
 
 | Flag | Applies To | Behavior |
 |---|---|---|
-| `IGNORE_EXTRA_KEYS` | **TypedDict / dataclass / NamedTuple** | Ignore unknown keys in mapping inputs (otherwise rejected first before field validation) |
+| `IGNORE_EXTRA_KEYS` | **TypedDict / dataclass / NamedTuple** | Ignore unknown keys in mapping inputs (otherwise rejected first before field validation); included in `ALL` |
+| `TIMESTAMP_LOCAL_TIME` | **`TIMESTAMP_TO_DATETIME` / `DATETIME_TO_TIMESTAMP`** | Convert timestamps to local-aware `datetime` (`utc_dt.astimezone()`) and treat naive `datetime` as local time (aware `datetime` unchanged); **not** included in `ALL`. OS/range errors are reported as `ValidationError` |
 
 ### Rule Precedence
 
@@ -315,10 +327,11 @@ Specific rules parse `0`/`1` and `"true"`/`"false"`/`"1"`/`"0"` semantically (e.
 
 #### `str`
 
-`bytes` and `bytearray` decode via strict UTF-8 rather than calling `str(b"...")`. Invalid UTF-8 raises `ValidationError` and does **not** fall through to `ANY_TO_STR`.
+Specific rules (`BYTES_TO_STR`, `DATETIME_TO_STR`, `DATE_TO_STR`, `TIME_TO_STR`, `PATH_TO_STR`, `UUID_TO_STR`, `ENUM_TO_VALUE`) run before `ANY_TO_STR`. For example, `bytes`/`bytearray` decode via strict UTF-8 (invalid UTF-8 raises `ValidationError` and does **not** fall through to `ANY_TO_STR`), `datetime`/`date`/`time` format via `.isoformat()` rather than `str()`, and `Enum` unwraps `.value` rather than calling `str(member)`.
 
-1. `BYTES_TO_STR`
-2. `ANY_TO_STR`
+1. `ENUM_TO_VALUE` (for non-`str` `Enum` members)
+2. `BYTES_TO_STR` / `PATH_TO_STR` / `UUID_TO_STR` / `DATETIME_TO_STR` / `DATE_TO_STR` / `TIME_TO_STR` / `NUMERIC_TO_STR` / `BOOL_TO_STR`
+3. `ANY_TO_STR`
 
 #### `int`
 
@@ -333,6 +346,15 @@ Value lookup runs before name lookup. For typed enums with a value mixin (such a
 
 1. `VALUE_TO_ENUM`
 2. `NAME_TO_ENUM`
+
+#### `dict` / `TypedDict`
+
+Mapping, `dataclass`, and `NamedTuple` conversions run before generic iterable-of-pairs conversion so that a `NamedTuple` (which subclasses `tuple`) is converted by its field names rather than treated as an iterable of pairs.
+
+1. `MAP_TO_DICT`
+2. `DATACLASS_TO_DICT`
+3. `NAMEDTUPLE_TO_DICT`
+4. `ITER_TO_DICT`
 
 ## Development
 

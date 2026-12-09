@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from collections import namedtuple
-from dataclasses import dataclass, field
+from dataclasses import InitVar, dataclass, field
 import sys
 from types import MappingProxyType
-from typing import NamedTuple, TypedDict
+from typing import Any, ClassVar, NamedTuple, TypedDict
 
 import pytest
 
@@ -348,3 +348,202 @@ def test_ignore_extra_keys_rule_and_precedence(assert_aligned):
             cast(bad_payload, typ, Rule.BASIC)
         with pytest.raises(ValidationError, match=r"Unexpected key 'extra'"):
             cast(MappingProxyType(bad_payload), typ, Rule.BASIC)
+
+
+class _NestedInnerTD(TypedDict):
+    x: int
+    tags: list[str]
+
+
+class _NestedOuterTD(TypedDict):
+    inner: _NestedInnerTD
+    label: str
+
+
+class _PairOfPairsTD(TypedDict):
+    first: tuple[str, int]
+    second: tuple[str, int]
+
+
+def test_dataclass_to_dict_and_typeddict(assert_aligned):
+    @dataclass
+    class Inner:
+        x: int
+        tags: list[str]
+
+    @dataclass
+    class Outer:
+        inner: Inner
+        label: str
+
+    @dataclass(frozen=True, slots=True)
+    class Slotted:
+        a: int
+        b: str
+        c: int = field(init=False, default=99)
+        kind: ClassVar[str] = "slotted"
+        seed: InitVar[int] = 0
+
+    @dataclass
+    class UnsetInitFalse:
+        a: int
+        computed: int = field(init=False)
+
+    @dataclass
+    class EmptyDC:
+        pass
+
+    tags = ["a", "b"]
+    inner = Inner(1, tags)
+    outer = Outer(inner, "root")
+
+    # Requires DATACLASS_TO_DICT (in EXTENDED, not BASIC/NONE)
+    assert_aligned(inner, dict, Rule.NONE, False)
+    assert_aligned(inner, dict, Rule.BASIC, False)
+    assert_aligned(inner, dict, Rule.DATACLASS_TO_DICT, True)
+    assert_aligned(inner, dict, Rule.EXTENDED, True)
+
+    # Option A: plain dict / dict[str, Any] does not recurse into Any values or deepcopy
+    shallow = cast(outer, dict, Rule.DATACLASS_TO_DICT)
+    assert shallow == {"inner": inner, "label": "root"}
+    assert shallow["inner"] is inner
+
+    inner_dict = cast(inner, dict[str, Any], Rule.DATACLASS_TO_DICT)
+    assert inner_dict == {"x": 1, "tags": tags}
+    assert inner_dict["tags"] is tags
+
+    # Typed targets drive nested conversion and value coercion
+    nested_dict = cast(
+        Outer(Inner("2", ("x",)), "root"),  # type: ignore[arg-type]
+        dict[str, Any],
+        Rule.DATACLASS_TO_DICT,
+    )
+    assert isinstance(nested_dict["inner"], Inner)
+
+    nested_td = cast(outer, _NestedOuterTD, Rule.DATACLASS_TO_DICT)
+    assert nested_td == {"inner": {"x": 1, "tags": ["a", "b"]}, "label": "root"}
+    assert nested_td["inner"]["tags"] is tags
+
+    assert cast(Point(1, 2), dict[str, int], Rule.DATACLASS_TO_DICT) == {"x": 1, "y": 2}
+    assert cast(Point("1", "2"), dict[str, int], Rule.EXTENDED) == {"x": 1, "y": 2}  # type: ignore[arg-type]
+    assert cast(EmptyDC(), dict, Rule.DATACLASS_TO_DICT) == {}
+
+    # slots=True, init=False included, ClassVar & InitVar excluded
+    assert cast(Slotted(1, "hi", seed=7), dict, Rule.DATACLASS_TO_DICT) == {
+        "a": 1,
+        "b": "hi",
+        "c": 99,
+    }
+
+    # Unset init=False field fails cleanly with ValidationError (aligned with validate)
+    unset = UnsetInitFalse(1)
+    assert_aligned(unset, dict, Rule.DATACLASS_TO_DICT, False)
+    with pytest.raises(ValidationError, match=r"Missing field 'computed'"):
+        cast(unset, dict, Rule.DATACLASS_TO_DICT)
+
+    # Dataclass class (not instance) is rejected; key type mismatches and TypedDict extra keys
+    assert_aligned(Point, dict, Rule.DATACLASS_TO_DICT, False)
+    assert_aligned(Point(1, 2), dict[int, int], Rule.DATACLASS_TO_DICT, False)
+    with pytest.raises(ValidationError, match=r"At \['y'\]: Expected int"):
+        cast(Point(1, "bad"), dict[str, int], Rule.DATACLASS_TO_DICT)  # type: ignore[arg-type]
+
+    assert_aligned(UserDC("Alice", 30), UserTD, Rule.BASIC, False)
+    assert cast(UserDC("Alice", 30), UserTD, Rule.DATACLASS_TO_DICT) == {
+        "name": "Alice",
+        "age": 30,
+    }
+    assert_aligned(Slotted(1, "hi"), UserTD, Rule.DATACLASS_TO_DICT, False)
+
+    @dataclass
+    class ExtraUserDC:
+        name: str
+        age: int
+        extra: int = 0
+
+    assert_aligned(ExtraUserDC("Alice", 30, 1), UserTD, Rule.DATACLASS_TO_DICT, False)
+    assert cast(
+        ExtraUserDC("Alice", 30, 1),
+        UserTD,
+        Rule.DATACLASS_TO_DICT | Rule.IGNORE_EXTRA_KEYS,
+    ) == {"name": "Alice", "age": 30}
+
+
+def test_namedtuple_to_dict_and_typeddict(assert_aligned):
+    class InnerNT(NamedTuple):
+        x: int
+        tags: list[str]
+
+    class OuterNT(NamedTuple):
+        inner: InnerNT
+        label: str
+
+    class EmptyNT(NamedTuple):
+        pass
+
+    class PairOfPairs(NamedTuple):
+        first: tuple[str, int]
+        second: tuple[str, int]
+
+    class FakeTuple(tuple):
+        _fields = ("only_one",)
+
+    class BadFieldsTuple(tuple):
+        _fields = ("a", 123)
+
+    tags = ["dev"]
+    inner = InnerNT(1, tags)
+    outer = OuterNT(inner, "top")
+
+    # Requires NAMEDTUPLE_TO_DICT (in EXTENDED, not BASIC/NONE)
+    assert_aligned(inner, dict, Rule.NONE, False)
+    assert_aligned(inner, dict, Rule.BASIC, False)
+    assert_aligned(inner, dict, Rule.NAMEDTUPLE_TO_DICT, True)
+    assert_aligned(inner, dict, Rule.EXTENDED, True)
+
+    # Option A: plain dict / Any stays shallow and reuses references
+    shallow = cast(outer, dict, Rule.NAMEDTUPLE_TO_DICT)
+    assert shallow == {"inner": inner, "label": "top"}
+    assert shallow["inner"] is inner
+
+    inner_dict = cast(inner, dict, Rule.NAMEDTUPLE_TO_DICT)
+    assert inner_dict == {"x": 1, "tags": tags}
+    assert inner_dict["tags"] is tags
+
+    # Typed target drives nested NamedTuple -> dict conversion
+    nested_td = cast(outer, _NestedOuterTD, Rule.NAMEDTUPLE_TO_DICT)
+    assert nested_td == {"inner": {"x": 1, "tags": ["dev"]}, "label": "top"}
+    assert nested_td["inner"]["tags"] is tags
+
+    assert cast(Coord(1, 2), dict[str, int], Rule.NAMEDTUPLE_TO_DICT) == {"x": 1, "y": 2}
+    assert cast(LegacyPair(1, 2), dict[str, int], Rule.NAMEDTUPLE_TO_DICT) == {"a": 1, "b": 2}
+    assert cast(EmptyNT(), dict, Rule.NAMEDTUPLE_TO_DICT) == {}
+
+    # Precedence: NAMEDTUPLE_TO_DICT wins over ITER_TO_DICT on 2-field NamedTuple of 2-tuples
+    pop = PairOfPairs(("k1", 1), ("k2", 2))
+    assert cast(pop, dict, Rule.EXTENDED) == {"first": ("k1", 1), "second": ("k2", 2)}
+    assert cast(pop, dict, Rule.ITER_TO_DICT) == {"k1": 1, "k2": 2}
+    assert cast(pop, _PairOfPairsTD, Rule.EXTENDED) == {"first": ("k1", 1), "second": ("k2", 2)}
+
+    # Rejects NamedTuple class, plain tuple, and invalid tuple subclasses
+    assert_aligned(Coord, dict, Rule.NAMEDTUPLE_TO_DICT, False)
+    assert_aligned((1, 2), dict, Rule.NAMEDTUPLE_TO_DICT, False)
+    assert_aligned(FakeTuple((1, 2)), dict, Rule.NAMEDTUPLE_TO_DICT, False)
+    assert_aligned(BadFieldsTuple((1, 2)), dict, Rule.NAMEDTUPLE_TO_DICT, False)
+
+    # Key/value errors and IGNORE_EXTRA_KEYS with TypedDict
+    assert_aligned(Coord(1, 2), dict[int, int], Rule.NAMEDTUPLE_TO_DICT, False)
+    with pytest.raises(ValidationError, match=r"At \['y'\]: Expected int"):
+        cast(Coord(1, "bad"), dict[str, int], Rule.NAMEDTUPLE_TO_DICT)  # type: ignore[arg-type]
+
+    class ExtraUserNT(NamedTuple):
+        name: str
+        age: int
+        extra: int = 0
+
+    assert_aligned(ExtraUserNT("Bob", 25, 1), UserTD, Rule.NAMEDTUPLE_TO_DICT, False)
+    assert cast(
+        ExtraUserNT("Bob", 25, 1),
+        UserTD,
+        Rule.NAMEDTUPLE_TO_DICT | Rule.IGNORE_EXTRA_KEYS,
+    ) == {"name": "Bob", "age": 25}
+

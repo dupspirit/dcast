@@ -147,7 +147,7 @@ parse_single_rule_int(PyObject *obj, DcastRules *out)
     if (pylong_to_rules(obj, &val) < 0) {
         return -1;
     }
-    if (!dcast_rules_is_none(dcast_rules_andnot(val, DCAST_RULES_ALL))) {
+    if (!dcast_rules_is_none(dcast_rules_andnot(val, DCAST_RULES_VALID))) {
         if (val.hi != 0ULL) {
             PyErr_Format(PyExc_ValueError,
                          "Unknown rule bit(s) in mask: 0x%llx%016llx",
@@ -273,6 +273,7 @@ dcast_rules_format_repr(DcastRules rules)
 
     /* Greedily factor out additive presets (largest first) before individual bits. */
     static const DcastRuleEntry decompose_presets[] = {
+        {"ALL", {DCAST_RULES_ALL_LO, DCAST_RULES_ALL_HI}},
         {"EXTENDED", {DCAST_RULES_EXTENDED_LO, DCAST_RULES_EXTENDED_HI}},
         {"BASIC", {DCAST_RULES_BASIC_LO, DCAST_RULES_BASIC_HI}},
         {"UNSAFE", {DCAST_RULES_UNSAFE_LO, DCAST_RULES_UNSAFE_HI}},
