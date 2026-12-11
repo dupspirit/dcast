@@ -291,7 +291,7 @@ static PyType_Slot spec_type_slots[] = {
 };
 
 static PyType_Spec spec_type_spec = {
-    .name = "dcast._core.Spec",
+    .name = "solidtape.casting._core.Spec",
     .basicsize = sizeof(DcastSpec),
     .itemsize = 0,
     .flags = Py_TPFLAGS_DEFAULT | Py_TPFLAGS_HAVE_GC,
@@ -331,7 +331,7 @@ dcast_spec_init(PyObject *module)
     Py_INCREF(DcastSpec_Type);
 
     DcastValidationError = PyErr_NewException(
-        "dcast.ValidationError", PyExc_ValueError, NULL
+        "solidtape.casting.ValidationError", PyExc_ValueError, NULL
     );
     if (DcastValidationError == NULL) {
         return -1;
@@ -1176,7 +1176,7 @@ dcast_resolve_spec(PyObject *typ)
 
     if (g_spec_compiler == NULL) {
         Py_DECREF(cache_key);
-        PyErr_SetString(PyExc_RuntimeError, "dcast spec compiler not initialized");
+        PyErr_SetString(PyExc_RuntimeError, "solidtape.casting spec compiler not initialized");
         return NULL;
     }
 

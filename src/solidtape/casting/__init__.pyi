@@ -4,8 +4,6 @@ from enum import IntFlag
 import re
 from typing import Any, TypeVar, overload
 
-__version__: str
-
 T = TypeVar("T")
 
 RulesInput = Rule | Iterable[Rule]

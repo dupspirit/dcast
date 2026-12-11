@@ -9,7 +9,7 @@ from typing import Optional, Tuple
 
 import pytest
 
-from dcast import Rule, ValidationError, cast, validate
+from solidtape.casting import Rule, ValidationError, cast, validate
 
 
 def test_lists_and_dicts():

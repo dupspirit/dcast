@@ -61,8 +61,8 @@ static PyMethodDef dcast_methods[] = {
 
 static struct PyModuleDef dcast_module = {
     PyModuleDef_HEAD_INIT,
-    .m_name = "dcast._core",
-    .m_doc = "C core for dcast.",
+    .m_name = "solidtape.casting._core",
+    .m_doc = "C core for solidtape.casting.",
     .m_size = -1,
     .m_methods = dcast_methods,
 };

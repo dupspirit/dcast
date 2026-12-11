@@ -7,8 +7,8 @@ from typing import TypedDict
 
 import pytest
 
-from dcast import Caster, Rule, ValidationError, cast, validate
-from dcast._core import _RULE_DEFS
+from solidtape.casting import Caster, Rule, ValidationError, cast, validate
+from solidtape.casting._core import _RULE_DEFS
 
 
 def test_rule_composition_and_presets():

@@ -138,7 +138,7 @@ def extract_constraints(
 ] | None:
     """Extract and validate constraints from Annotated metadata.
 
-    Supports dcast constraint classes and duck-typed annotated-types objects.
+    Supports solidtape.casting constraint classes and duck-typed annotated-types objects.
     Unknown metadata objects are ignored.
     Returns None if no recognized constraints are present.
     """

@@ -1,10 +1,10 @@
-"""Shared test helpers for dcast."""
+"""Shared test helpers for solidtape.casting."""
 
 from __future__ import annotations
 
 import pytest
 
-from dcast import Caster, Rule, ValidationError, cast, validate
+from solidtape.casting import Caster, Rule, ValidationError, cast, validate
 
 
 def _assert_aligned(obj, typ, rules, expected_ok):

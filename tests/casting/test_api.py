@@ -14,8 +14,8 @@ from uuid import UUID
 
 import pytest
 
-import dcast
-from dcast import Rule, ValidationError, cast, validate
+from solidtape import casting
+from solidtape.casting import Rule, ValidationError, cast, validate
 
 
 @dataclass
@@ -89,7 +89,7 @@ def test_obj_typ_keyword_arguments():
     assert cast(obj="42", typ=int) == 42
     assert cast(obj="bad", typ=int, default=0) == 0
 
-    caster = dcast.Caster(Rule.BASIC)
+    caster = casting.Caster(Rule.BASIC)
     assert caster.validate(obj="42", typ=int) is True
     assert caster.cast(obj="42", typ=int) == 42
     assert caster.cast(obj="bad", typ=int, default=0) == 0

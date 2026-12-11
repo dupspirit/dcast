@@ -10,7 +10,7 @@ from typing import Any, ClassVar, NamedTuple, TypedDict
 
 import pytest
 
-from dcast import Rule, ValidationError, cast, validate
+from solidtape.casting import Rule, ValidationError, cast, validate
 
 
 @dataclass

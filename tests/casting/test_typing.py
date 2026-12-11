@@ -23,7 +23,7 @@ from typing import (
 
 import pytest
 
-from dcast import Rule, ValidationError, cast, validate
+from solidtape.casting import Rule, ValidationError, cast, validate
 
 UserId = NewType("UserId", int)
 AdminId = NewType("AdminId", UserId)
@@ -445,7 +445,7 @@ def test_strenum(assert_aligned):
 
 
 def test_enum_to_value(assert_aligned):
-    from dcast import MinLen
+    from solidtape.casting import MinLen
 
     class NumStr(Enum):
         FORTY_TWO = "42"

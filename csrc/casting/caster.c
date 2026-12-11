@@ -178,7 +178,7 @@ static PyType_Slot caster_type_slots[] = {
 };
 
 static PyType_Spec caster_type_spec = {
-    .name = "dcast.Caster",
+    .name = "solidtape.casting.Caster",
     .basicsize = sizeof(DcastCaster),
     .itemsize = 0,
     .flags = Py_TPFLAGS_DEFAULT,

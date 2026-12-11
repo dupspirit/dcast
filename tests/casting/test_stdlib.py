@@ -12,7 +12,7 @@ from uuid import UUID
 
 import pytest
 
-from dcast import Caster, Rule, ValidationError, cast, validate
+from solidtape.casting import Caster, Rule, ValidationError, cast, validate
 
 
 class MyDecimal(Decimal):

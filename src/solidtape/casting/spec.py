@@ -20,8 +20,8 @@ from typing import (
     is_typeddict,
 )
 
-from dcast import _core
-from dcast.constraints import extract_constraints
+from solidtape.casting import _core
+from solidtape.casting.constraints import extract_constraints
 
 _SPEC_ANY = _core.spec_primitive(_core.SPEC_ANY)
 _SPEC_NONE = _core.spec_primitive(_core.SPEC_NONE)

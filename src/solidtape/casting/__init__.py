@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 from enum import IntFlag
-from importlib.metadata import PackageNotFoundError, version as _pkg_version
 
-from dcast._core import (
+from solidtape.casting._core import (
     _RULE_DEFS,
     Caster,
     ValidationError,
@@ -14,7 +13,7 @@ from dcast._core import (
     set_rule_type,
     validate,
 )
-from dcast.constraints import (
+from solidtape.casting.constraints import (
     Ge,
     Gt,
     Le,
@@ -24,12 +23,7 @@ from dcast.constraints import (
     Pattern,
     Predicate,
 )
-from dcast.spec import compile_spec
-
-try:
-    __version__ = _pkg_version("dcast")
-except PackageNotFoundError:
-    __version__ = "0.0.0"
+from solidtape.casting.spec import compile_spec
 
 Rule = IntFlag("Rule", _RULE_DEFS)
 
@@ -37,7 +31,6 @@ set_compiler(compile_spec)
 set_rule_type(Rule)
 
 __all__ = [
-    "__version__",
     "Caster",
     "Rule",
     "ValidationError",

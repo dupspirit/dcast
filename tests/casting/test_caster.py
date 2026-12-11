@@ -12,7 +12,7 @@ from uuid import UUID
 
 import pytest
 
-from dcast import Caster, Rule, ValidationError, validate
+from solidtape.casting import Caster, Rule, ValidationError, validate
 
 
 @dataclass

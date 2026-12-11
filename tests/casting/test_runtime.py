@@ -15,8 +15,8 @@ import weakref
 
 import pytest
 
-from dcast import Caster, Rule, ValidationError, cast, validate
-from dcast.spec import compile_spec
+from solidtape.casting import Caster, Rule, ValidationError, cast, validate
+from solidtape.casting.spec import compile_spec
 
 
 # ---------------------------------------------------------------------------
