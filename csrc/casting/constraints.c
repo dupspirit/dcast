@@ -1,52 +1,52 @@
 #include "constraints.h"
 
 static int
-check_bound(PyObject *val, PyObject *bound, int op, const char *op_str, DcastError *err)
+check_bound(PyObject *val, PyObject *bound, int op, const char *op_str, CastingError *err)
 {
     int cmp = PyObject_RichCompareBool(val, bound, op);
     if (cmp < 0) {
         if (PyErr_ExceptionMatches(PyExc_TypeError)) {
             PyErr_Clear();
-            dcast_err_set_msg(err, "Value %R is not comparable with %s %R", val, op_str, bound);
+            casting_err_set_msg(err, "Value %R is not comparable with %s %R", val, op_str, bound);
             return 0;
         }
         if (PyErr_ExceptionMatches(PyExc_ArithmeticError)) {
             /* e.g. decimal.InvalidOperation when ordering Decimal('NaN'). */
             PyErr_Clear();
-            dcast_err_set_msg(err, "Value %R must be %s %R", val, op_str, bound);
+            casting_err_set_msg(err, "Value %R must be %s %R", val, op_str, bound);
             return 0;
         }
         return -1;
     }
     if (cmp == 0) {
-        dcast_err_set_msg(err, "Value %R must be %s %R", val, op_str, bound);
+        casting_err_set_msg(err, "Value %R must be %s %R", val, op_str, bound);
         return 0;
     }
     return 1;
 }
 
 int
-dcast_check_constraints(PyObject *val, const DcastSpec *spec, DcastError *err)
+casting_check_constraints(PyObject *val, const CastingSpec *spec, CastingError *err)
 {
-    const DcastConstrained *c = &spec->data.constrained;
+    const CastingConstrained *c = &spec->data.constrained;
 
     if (c->min_len >= 0 || c->max_len >= 0) {
         Py_ssize_t len = PyObject_Length(val);
         if (len < 0) {
             if (PyErr_ExceptionMatches(PyExc_TypeError)) {
                 PyErr_Clear();
-                dcast_err_set_msg(err, "Value %R has no length", val);
+                casting_err_set_msg(err, "Value %R has no length", val);
                 return 0;
             }
             return -1;
         }
         if (c->min_len >= 0 && len < c->min_len) {
-            dcast_err_set_msg(
+            casting_err_set_msg(
                 err, "Length %zd is less than minimum %zd", len, c->min_len);
             return 0;
         }
         if (c->max_len >= 0 && len > c->max_len) {
-            dcast_err_set_msg(
+            casting_err_set_msg(
                 err, "Length %zd is greater than maximum %zd", len, c->max_len);
             return 0;
         }
@@ -82,7 +82,7 @@ dcast_check_constraints(PyObject *val, const DcastSpec *spec, DcastError *err)
         if (match == NULL) {
             if (PyErr_ExceptionMatches(PyExc_TypeError)) {
                 PyErr_Clear();
-                dcast_err_set_msg(
+                casting_err_set_msg(
                     err, "Value %R does not match pattern %R", val, c->patterns[i].src);
                 return 0;
             }
@@ -91,7 +91,7 @@ dcast_check_constraints(PyObject *val, const DcastSpec *spec, DcastError *err)
         int matched = (match != Py_None);
         Py_DECREF(match);
         if (!matched) {
-            dcast_err_set_msg(
+            casting_err_set_msg(
                 err, "Value %R does not match pattern %R", val, c->patterns[i].src);
             return 0;
         }
@@ -108,7 +108,7 @@ dcast_check_constraints(PyObject *val, const DcastSpec *spec, DcastError *err)
             return -1;
         }
         if (ok == 0) {
-            dcast_err_set_msg(err, "Value %R failed predicate constraint", val);
+            casting_err_set_msg(err, "Value %R failed predicate constraint", val);
             return 0;
         }
     }

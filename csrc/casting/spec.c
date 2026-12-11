@@ -1,10 +1,10 @@
 #include "spec.h"
 
-#define DCAST_SPEC_CACHE_MAX 4096
+#define CASTING_SPEC_CACHE_MAX 4096
 
-PyObject *DcastSpec_Type = NULL;
-PyObject *DcastValidationError = NULL;
-PyObject *DcastMappingABC = NULL;
+PyObject *CastingSpec_Type = NULL;
+PyObject *CastingValidationError = NULL;
+PyObject *CastingMappingABC = NULL;
 
 static PyObject *g_spec_cache = NULL;
 static PyObject *g_spec_compiler = NULL;
@@ -13,7 +13,7 @@ static PyObject *g_str_args = NULL;
 static int
 spec_traverse(PyObject *obj, visitproc visit, void *arg)
 {
-    DcastSpec *self = (DcastSpec *)obj;
+    CastingSpec *self = (CastingSpec *)obj;
     Py_VISIT(Py_TYPE(obj));
     switch (self->kind) {
         case SPEC_LIST:
@@ -122,7 +122,7 @@ spec_traverse(PyObject *obj, visitproc visit, void *arg)
 static int
 spec_clear(PyObject *obj)
 {
-    DcastSpec *self = (DcastSpec *)obj;
+    CastingSpec *self = (CastingSpec *)obj;
     switch (self->kind) {
         case SPEC_LIST:
             Py_CLEAR(self->data.list.item);
@@ -230,7 +230,7 @@ spec_clear(PyObject *obj)
 static void
 spec_dealloc(PyObject *obj)
 {
-    DcastSpec *self = (DcastSpec *)obj;
+    CastingSpec *self = (CastingSpec *)obj;
     PyObject_GC_UnTrack(obj);
     spec_clear(obj);
 
@@ -292,18 +292,18 @@ static PyType_Slot spec_type_slots[] = {
 
 static PyType_Spec spec_type_spec = {
     .name = "solidtape.casting._core.Spec",
-    .basicsize = sizeof(DcastSpec),
+    .basicsize = sizeof(CastingSpec),
     .itemsize = 0,
     .flags = Py_TPFLAGS_DEFAULT | Py_TPFLAGS_HAVE_GC,
     .slots = spec_type_slots,
 };
 
-static DcastSpec *
+static CastingSpec *
 spec_alloc(SpecKind kind)
 {
-    PyTypeObject *tp = (PyTypeObject *)DcastSpec_Type;
+    PyTypeObject *tp = (PyTypeObject *)CastingSpec_Type;
     allocfunc alloc_fn = (allocfunc)PyType_GetSlot(tp, Py_tp_alloc);
-    DcastSpec *spec = (DcastSpec *)alloc_fn(tp, 0);
+    CastingSpec *spec = (CastingSpec *)alloc_fn(tp, 0);
     if (spec == NULL) {
         return NULL;
     }
@@ -314,33 +314,33 @@ spec_alloc(SpecKind kind)
 static int
 is_spec_object(PyObject *obj)
 {
-    return PyObject_TypeCheck(obj, (PyTypeObject *)DcastSpec_Type);
+    return PyObject_TypeCheck(obj, (PyTypeObject *)CastingSpec_Type);
 }
 
 int
-dcast_spec_init(PyObject *module)
+casting_spec_init(PyObject *module)
 {
-    DcastSpec_Type = PyType_FromSpec(&spec_type_spec);
-    if (DcastSpec_Type == NULL) {
+    CastingSpec_Type = PyType_FromSpec(&spec_type_spec);
+    if (CastingSpec_Type == NULL) {
         return -1;
     }
-    if (PyModule_AddObject(module, "Spec", DcastSpec_Type) < 0) {
-        Py_CLEAR(DcastSpec_Type);
+    if (PyModule_AddObject(module, "Spec", CastingSpec_Type) < 0) {
+        Py_CLEAR(CastingSpec_Type);
         return -1;
     }
-    Py_INCREF(DcastSpec_Type);
+    Py_INCREF(CastingSpec_Type);
 
-    DcastValidationError = PyErr_NewException(
+    CastingValidationError = PyErr_NewException(
         "solidtape.casting.ValidationError", PyExc_ValueError, NULL
     );
-    if (DcastValidationError == NULL) {
+    if (CastingValidationError == NULL) {
         return -1;
     }
-    if (PyModule_AddObject(module, "ValidationError", DcastValidationError) < 0) {
-        Py_CLEAR(DcastValidationError);
+    if (PyModule_AddObject(module, "ValidationError", CastingValidationError) < 0) {
+        Py_CLEAR(CastingValidationError);
         return -1;
     }
-    Py_INCREF(DcastValidationError);
+    Py_INCREF(CastingValidationError);
 
     g_spec_cache = PyDict_New();
     if (g_spec_cache == NULL) {
@@ -356,9 +356,9 @@ dcast_spec_init(PyObject *module)
     if (abc_mod == NULL) {
         return -1;
     }
-    DcastMappingABC = PyObject_GetAttrString(abc_mod, "Mapping");
+    CastingMappingABC = PyObject_GetAttrString(abc_mod, "Mapping");
     Py_DECREF(abc_mod);
-    if (DcastMappingABC == NULL) {
+    if (CastingMappingABC == NULL) {
         return -1;
     }
 
@@ -386,7 +386,7 @@ dcast_spec_init(PyObject *module)
 }
 
 PyObject *
-dcast_py_set_compiler(PyObject *self, PyObject *arg)
+casting_py_set_compiler(PyObject *self, PyObject *arg)
 {
     (void)self;
     if (!PyCallable_Check(arg)) {
@@ -401,7 +401,7 @@ dcast_py_set_compiler(PyObject *self, PyObject *arg)
 }
 
 PyObject *
-dcast_py_spec_primitive(PyObject *self, PyObject *arg)
+casting_py_spec_primitive(PyObject *self, PyObject *arg)
 {
     (void)self;
     long kind = PyLong_AsLong(arg);
@@ -416,41 +416,41 @@ dcast_py_spec_primitive(PyObject *self, PyObject *arg)
 }
 
 PyObject *
-dcast_py_spec_list(PyObject *self, PyObject *arg)
+casting_py_spec_list(PyObject *self, PyObject *arg)
 {
     (void)self;
     if (!is_spec_object(arg)) {
         PyErr_SetString(PyExc_TypeError, "list item must be a Spec");
         return NULL;
     }
-    DcastSpec *spec = spec_alloc(SPEC_LIST);
+    CastingSpec *spec = spec_alloc(SPEC_LIST);
     if (spec == NULL) {
         return NULL;
     }
     Py_INCREF(arg);
-    spec->data.list.item = (DcastSpec *)arg;
+    spec->data.list.item = (CastingSpec *)arg;
     return (PyObject *)spec;
 }
 
 PyObject *
-dcast_py_spec_tuple_var(PyObject *self, PyObject *arg)
+casting_py_spec_tuple_var(PyObject *self, PyObject *arg)
 {
     (void)self;
     if (!is_spec_object(arg)) {
         PyErr_SetString(PyExc_TypeError, "tuple item must be a Spec");
         return NULL;
     }
-    DcastSpec *spec = spec_alloc(SPEC_TUPLE_VAR);
+    CastingSpec *spec = spec_alloc(SPEC_TUPLE_VAR);
     if (spec == NULL) {
         return NULL;
     }
     Py_INCREF(arg);
-    spec->data.tuple_var.item = (DcastSpec *)arg;
+    spec->data.tuple_var.item = (CastingSpec *)arg;
     return (PyObject *)spec;
 }
 
 PyObject *
-dcast_py_spec_tuple_fixed(PyObject *self, PyObject *arg)
+casting_py_spec_tuple_fixed(PyObject *self, PyObject *arg)
 {
     (void)self;
     if (!PyTuple_Check(arg)) {
@@ -458,9 +458,9 @@ dcast_py_spec_tuple_fixed(PyObject *self, PyObject *arg)
         return NULL;
     }
     Py_ssize_t count = PyTuple_Size(arg);
-    DcastSpec **items = NULL;
+    CastingSpec **items = NULL;
     if (count > 0) {
-        items = PyMem_Malloc((size_t)count * sizeof(DcastSpec *));
+        items = PyMem_Malloc((size_t)count * sizeof(CastingSpec *));
         if (items == NULL) {
             return PyErr_NoMemory();
         }
@@ -475,11 +475,11 @@ dcast_py_spec_tuple_fixed(PyObject *self, PyObject *arg)
                 return NULL;
             }
             Py_INCREF(item);
-            items[i] = (DcastSpec *)item;
+            items[i] = (CastingSpec *)item;
         }
     }
 
-    DcastSpec *spec = spec_alloc(SPEC_TUPLE_FIXED);
+    CastingSpec *spec = spec_alloc(SPEC_TUPLE_FIXED);
     if (spec == NULL) {
         for (Py_ssize_t i = 0; i < count; i++) {
             Py_DECREF(items[i]);
@@ -493,41 +493,41 @@ dcast_py_spec_tuple_fixed(PyObject *self, PyObject *arg)
 }
 
 PyObject *
-dcast_py_spec_set(PyObject *self, PyObject *arg)
+casting_py_spec_set(PyObject *self, PyObject *arg)
 {
     (void)self;
     if (!is_spec_object(arg)) {
         PyErr_SetString(PyExc_TypeError, "set item must be a Spec");
         return NULL;
     }
-    DcastSpec *spec = spec_alloc(SPEC_SET);
+    CastingSpec *spec = spec_alloc(SPEC_SET);
     if (spec == NULL) {
         return NULL;
     }
     Py_INCREF(arg);
-    spec->data.set.item = (DcastSpec *)arg;
+    spec->data.set.item = (CastingSpec *)arg;
     return (PyObject *)spec;
 }
 
 PyObject *
-dcast_py_spec_frozenset(PyObject *self, PyObject *arg)
+casting_py_spec_frozenset(PyObject *self, PyObject *arg)
 {
     (void)self;
     if (!is_spec_object(arg)) {
         PyErr_SetString(PyExc_TypeError, "frozenset item must be a Spec");
         return NULL;
     }
-    DcastSpec *spec = spec_alloc(SPEC_FROZENSET);
+    CastingSpec *spec = spec_alloc(SPEC_FROZENSET);
     if (spec == NULL) {
         return NULL;
     }
     Py_INCREF(arg);
-    spec->data.frozenset.item = (DcastSpec *)arg;
+    spec->data.frozenset.item = (CastingSpec *)arg;
     return (PyObject *)spec;
 }
 
 PyObject *
-dcast_py_spec_dict(PyObject *self, PyObject *args)
+casting_py_spec_dict(PyObject *self, PyObject *args)
 {
     (void)self;
     PyObject *key_obj = NULL;
@@ -539,19 +539,19 @@ dcast_py_spec_dict(PyObject *self, PyObject *args)
         PyErr_SetString(PyExc_TypeError, "dict key and value must be Spec");
         return NULL;
     }
-    DcastSpec *spec = spec_alloc(SPEC_DICT);
+    CastingSpec *spec = spec_alloc(SPEC_DICT);
     if (spec == NULL) {
         return NULL;
     }
     Py_INCREF(key_obj);
     Py_INCREF(val_obj);
-    spec->data.dict.key = (DcastSpec *)key_obj;
-    spec->data.dict.value = (DcastSpec *)val_obj;
+    spec->data.dict.key = (CastingSpec *)key_obj;
+    spec->data.dict.value = (CastingSpec *)val_obj;
     return (PyObject *)spec;
 }
 
 PyObject *
-dcast_py_spec_union(PyObject *self, PyObject *arg)
+casting_py_spec_union(PyObject *self, PyObject *arg)
 {
     (void)self;
     if (!PyTuple_Check(arg)) {
@@ -564,7 +564,7 @@ dcast_py_spec_union(PyObject *self, PyObject *arg)
         return NULL;
     }
 
-    DcastSpec **items = PyMem_Malloc((size_t)count * sizeof(DcastSpec *));
+    CastingSpec **items = PyMem_Malloc((size_t)count * sizeof(CastingSpec *));
     if (items == NULL) {
         return PyErr_NoMemory();
     }
@@ -579,10 +579,10 @@ dcast_py_spec_union(PyObject *self, PyObject *arg)
             return NULL;
         }
         Py_INCREF(item);
-        items[i] = (DcastSpec *)item;
+        items[i] = (CastingSpec *)item;
     }
 
-    DcastSpec *spec = spec_alloc(SPEC_UNION);
+    CastingSpec *spec = spec_alloc(SPEC_UNION);
     if (spec == NULL) {
         for (Py_ssize_t i = 0; i < count; i++) {
             Py_DECREF(items[i]);
@@ -596,14 +596,14 @@ dcast_py_spec_union(PyObject *self, PyObject *arg)
 }
 
 PyObject *
-dcast_py_spec_dataclass_new(PyObject *self, PyObject *arg)
+casting_py_spec_dataclass_new(PyObject *self, PyObject *arg)
 {
     (void)self;
     if (!PyType_Check(arg)) {
         PyErr_SetString(PyExc_TypeError, "dataclass typ must be a type");
         return NULL;
     }
-    DcastSpec *spec = spec_alloc(SPEC_DATACLASS);
+    CastingSpec *spec = spec_alloc(SPEC_DATACLASS);
     if (spec == NULL) {
         return NULL;
     }
@@ -615,7 +615,7 @@ dcast_py_spec_dataclass_new(PyObject *self, PyObject *arg)
 }
 
 PyObject *
-dcast_py_spec_dataclass_set_fields(PyObject *self, PyObject *args)
+casting_py_spec_dataclass_set_fields(PyObject *self, PyObject *args)
 {
     (void)self;
     PyObject *spec_obj = NULL;
@@ -623,7 +623,7 @@ dcast_py_spec_dataclass_set_fields(PyObject *self, PyObject *args)
     if (!PyArg_ParseTuple(args, "OO", &spec_obj, &fields_tuple)) {
         return NULL;
     }
-    if (!is_spec_object(spec_obj) || ((DcastSpec *)spec_obj)->kind != SPEC_DATACLASS) {
+    if (!is_spec_object(spec_obj) || ((CastingSpec *)spec_obj)->kind != SPEC_DATACLASS) {
         PyErr_SetString(PyExc_TypeError, "first argument must be a dataclass Spec");
         return NULL;
     }
@@ -632,11 +632,11 @@ dcast_py_spec_dataclass_set_fields(PyObject *self, PyObject *args)
         return NULL;
     }
 
-    DcastSpec *spec = (DcastSpec *)spec_obj;
+    CastingSpec *spec = (CastingSpec *)spec_obj;
     Py_ssize_t count = PyTuple_Size(fields_tuple);
-    DcastField *fields = NULL;
+    CastingField *fields = NULL;
     if (count > 0) {
-        fields = PyMem_Malloc((size_t)count * sizeof(DcastField));
+        fields = PyMem_Malloc((size_t)count * sizeof(CastingField));
         if (fields == NULL) {
             return PyErr_NoMemory();
         }
@@ -666,7 +666,7 @@ dcast_py_spec_dataclass_set_fields(PyObject *self, PyObject *args)
         Py_INCREF(name);
         Py_INCREF(field_spec);
         fields[i].name = name;
-        fields[i].spec = (DcastSpec *)field_spec;
+        fields[i].spec = (CastingSpec *)field_spec;
         fields[i].has_default = has_default;
         fields[i].kw_only = kw_only;
     }
@@ -684,7 +684,7 @@ dcast_py_spec_dataclass_set_fields(PyObject *self, PyObject *args)
 }
 
 PyObject *
-dcast_py_spec_literal(PyObject *self, PyObject *arg)
+casting_py_spec_literal(PyObject *self, PyObject *arg)
 {
     (void)self;
     if (!PyTuple_Check(arg)) {
@@ -707,7 +707,7 @@ dcast_py_spec_literal(PyObject *self, PyObject *arg)
         values[i] = item;
     }
 
-    DcastSpec *spec = spec_alloc(SPEC_LITERAL);
+    CastingSpec *spec = spec_alloc(SPEC_LITERAL);
     if (spec == NULL) {
         for (Py_ssize_t i = 0; i < count; i++) {
             Py_DECREF(values[i]);
@@ -721,7 +721,7 @@ dcast_py_spec_literal(PyObject *self, PyObject *arg)
 }
 
 PyObject *
-dcast_py_spec_enum(PyObject *self, PyObject *args)
+casting_py_spec_enum(PyObject *self, PyObject *args)
 {
     (void)self;
     PyObject *cls = NULL;
@@ -740,26 +740,26 @@ dcast_py_spec_enum(PyObject *self, PyObject *args)
         PyErr_SetString(PyExc_TypeError, "enum value_spec must be a Spec or None");
         return NULL;
     }
-    DcastSpec *spec = spec_alloc(SPEC_ENUM);
+    CastingSpec *spec = spec_alloc(SPEC_ENUM);
     if (spec == NULL) {
         return NULL;
     }
     Py_INCREF(cls);
     Py_XINCREF(value_spec);
     spec->data.enum_.cls = cls;
-    spec->data.enum_.value_spec = (DcastSpec *)value_spec;
+    spec->data.enum_.value_spec = (CastingSpec *)value_spec;
     return (PyObject *)spec;
 }
 
 PyObject *
-dcast_py_spec_typeddict_new(PyObject *self, PyObject *arg)
+casting_py_spec_typeddict_new(PyObject *self, PyObject *arg)
 {
     (void)self;
     if (!PyType_Check(arg)) {
         PyErr_SetString(PyExc_TypeError, "TypedDict typ must be a type");
         return NULL;
     }
-    DcastSpec *spec = spec_alloc(SPEC_TYPEDDICT);
+    CastingSpec *spec = spec_alloc(SPEC_TYPEDDICT);
     if (spec == NULL) {
         return NULL;
     }
@@ -771,7 +771,7 @@ dcast_py_spec_typeddict_new(PyObject *self, PyObject *arg)
 }
 
 PyObject *
-dcast_py_spec_typeddict_set_fields(PyObject *self, PyObject *args)
+casting_py_spec_typeddict_set_fields(PyObject *self, PyObject *args)
 {
     (void)self;
     PyObject *spec_obj = NULL;
@@ -779,7 +779,7 @@ dcast_py_spec_typeddict_set_fields(PyObject *self, PyObject *args)
     if (!PyArg_ParseTuple(args, "OO", &spec_obj, &fields_tuple)) {
         return NULL;
     }
-    if (!is_spec_object(spec_obj) || ((DcastSpec *)spec_obj)->kind != SPEC_TYPEDDICT) {
+    if (!is_spec_object(spec_obj) || ((CastingSpec *)spec_obj)->kind != SPEC_TYPEDDICT) {
         PyErr_SetString(PyExc_TypeError, "first argument must be a TypedDict Spec");
         return NULL;
     }
@@ -788,11 +788,11 @@ dcast_py_spec_typeddict_set_fields(PyObject *self, PyObject *args)
         return NULL;
     }
 
-    DcastSpec *spec = (DcastSpec *)spec_obj;
+    CastingSpec *spec = (CastingSpec *)spec_obj;
     Py_ssize_t count = PyTuple_Size(fields_tuple);
-    DcastTypedDictField *fields = NULL;
+    CastingTypedDictField *fields = NULL;
     if (count > 0) {
-        fields = PyMem_Malloc((size_t)count * sizeof(DcastTypedDictField));
+        fields = PyMem_Malloc((size_t)count * sizeof(CastingTypedDictField));
         if (fields == NULL) {
             return PyErr_NoMemory();
         }
@@ -821,7 +821,7 @@ dcast_py_spec_typeddict_set_fields(PyObject *self, PyObject *args)
         Py_INCREF(name);
         Py_INCREF(field_spec);
         fields[i].name = name;
-        fields[i].spec = (DcastSpec *)field_spec;
+        fields[i].spec = (CastingSpec *)field_spec;
         fields[i].required = required;
     }
 
@@ -838,14 +838,14 @@ dcast_py_spec_typeddict_set_fields(PyObject *self, PyObject *args)
 }
 
 PyObject *
-dcast_py_spec_namedtuple_new(PyObject *self, PyObject *arg)
+casting_py_spec_namedtuple_new(PyObject *self, PyObject *arg)
 {
     (void)self;
     if (!PyType_Check(arg)) {
         PyErr_SetString(PyExc_TypeError, "NamedTuple typ must be a type");
         return NULL;
     }
-    DcastSpec *spec = spec_alloc(SPEC_NAMEDTUPLE);
+    CastingSpec *spec = spec_alloc(SPEC_NAMEDTUPLE);
     if (spec == NULL) {
         return NULL;
     }
@@ -857,7 +857,7 @@ dcast_py_spec_namedtuple_new(PyObject *self, PyObject *arg)
 }
 
 PyObject *
-dcast_py_spec_namedtuple_set_fields(PyObject *self, PyObject *args)
+casting_py_spec_namedtuple_set_fields(PyObject *self, PyObject *args)
 {
     (void)self;
     PyObject *spec_obj = NULL;
@@ -865,7 +865,7 @@ dcast_py_spec_namedtuple_set_fields(PyObject *self, PyObject *args)
     if (!PyArg_ParseTuple(args, "OO", &spec_obj, &fields_tuple)) {
         return NULL;
     }
-    if (!is_spec_object(spec_obj) || ((DcastSpec *)spec_obj)->kind != SPEC_NAMEDTUPLE) {
+    if (!is_spec_object(spec_obj) || ((CastingSpec *)spec_obj)->kind != SPEC_NAMEDTUPLE) {
         PyErr_SetString(PyExc_TypeError, "first argument must be a NamedTuple Spec");
         return NULL;
     }
@@ -874,11 +874,11 @@ dcast_py_spec_namedtuple_set_fields(PyObject *self, PyObject *args)
         return NULL;
     }
 
-    DcastSpec *spec = (DcastSpec *)spec_obj;
+    CastingSpec *spec = (CastingSpec *)spec_obj;
     Py_ssize_t count = PyTuple_Size(fields_tuple);
-    DcastField *fields = NULL;
+    CastingField *fields = NULL;
     if (count > 0) {
-        fields = PyMem_Malloc((size_t)count * sizeof(DcastField));
+        fields = PyMem_Malloc((size_t)count * sizeof(CastingField));
         if (fields == NULL) {
             return PyErr_NoMemory();
         }
@@ -907,7 +907,7 @@ dcast_py_spec_namedtuple_set_fields(PyObject *self, PyObject *args)
         Py_INCREF(name);
         Py_INCREF(field_spec);
         fields[i].name = name;
-        fields[i].spec = (DcastSpec *)field_spec;
+        fields[i].spec = (CastingSpec *)field_spec;
         fields[i].has_default = has_default;
         fields[i].kw_only = 0;
     }
@@ -925,7 +925,7 @@ dcast_py_spec_namedtuple_set_fields(PyObject *self, PyObject *args)
 }
 
 PyObject *
-dcast_py_spec_stdlib(PyObject *self, PyObject *args)
+casting_py_spec_stdlib(PyObject *self, PyObject *args)
 {
     (void)self;
     int kind = 0;
@@ -957,7 +957,7 @@ dcast_py_spec_stdlib(PyObject *self, PyObject *args)
         return NULL;
     }
 
-    DcastSpec *spec = spec_alloc((SpecKind)kind);
+    CastingSpec *spec = spec_alloc((SpecKind)kind);
     if (spec == NULL) {
         return NULL;
     }
@@ -971,7 +971,7 @@ dcast_py_spec_stdlib(PyObject *self, PyObject *args)
 }
 
 PyObject *
-dcast_py_spec_constrained(PyObject *self, PyObject *args)
+casting_py_spec_constrained(PyObject *self, PyObject *args)
 {
     (void)self;
     PyObject *inner = NULL;
@@ -1007,9 +1007,9 @@ dcast_py_spec_constrained(PyObject *self, PyObject *args)
     Py_ssize_t pattern_count = PyTuple_Size(patterns_tuple);
     Py_ssize_t pred_count = PyTuple_Size(preds_tuple);
 
-    DcastPattern *patterns = NULL;
+    CastingPattern *patterns = NULL;
     if (pattern_count > 0) {
-        patterns = PyMem_Malloc((size_t)pattern_count * sizeof(DcastPattern));
+        patterns = PyMem_Malloc((size_t)pattern_count * sizeof(CastingPattern));
         if (patterns == NULL) {
             return PyErr_NoMemory();
         }
@@ -1051,7 +1051,7 @@ dcast_py_spec_constrained(PyObject *self, PyObject *args)
         }
     }
 
-    DcastSpec *spec = spec_alloc(SPEC_CONSTRAINED);
+    CastingSpec *spec = spec_alloc(SPEC_CONSTRAINED);
     if (spec == NULL) {
         PyMem_Free(patterns);
         PyMem_Free(predicates);
@@ -1059,7 +1059,7 @@ dcast_py_spec_constrained(PyObject *self, PyObject *args)
     }
 
     Py_INCREF(inner);
-    spec->data.constrained.inner = (DcastSpec *)inner;
+    spec->data.constrained.inner = (CastingSpec *)inner;
     spec->data.constrained.min_len = min_len;
     spec->data.constrained.max_len = max_len;
     spec->data.constrained.gt = (gt == Py_None) ? NULL : gt;
@@ -1144,12 +1144,12 @@ make_cache_key(PyObject *typ)
     return key;
 }
 
-DcastSpec *
-dcast_resolve_spec(PyObject *typ)
+CastingSpec *
+casting_resolve_spec(PyObject *typ)
 {
     if (is_spec_object(typ)) {
         Py_INCREF(typ);
-        return (DcastSpec *)typ;
+        return (CastingSpec *)typ;
     }
 
     PyObject *cache_key = make_cache_key(typ);
@@ -1162,7 +1162,7 @@ dcast_resolve_spec(PyObject *typ)
     if (cached != NULL) {
         Py_DECREF(cache_key);
         Py_INCREF(cached);
-        return (DcastSpec *)cached;
+        return (CastingSpec *)cached;
     }
     if (PyErr_Occurred()) {
         if (PyErr_ExceptionMatches(PyExc_TypeError)) {
@@ -1193,7 +1193,7 @@ dcast_resolve_spec(PyObject *typ)
     }
 
     if (hashable) {
-        if (PyDict_Size(g_spec_cache) >= DCAST_SPEC_CACHE_MAX) {
+        if (PyDict_Size(g_spec_cache) >= CASTING_SPEC_CACHE_MAX) {
             PyDict_Clear(g_spec_cache);
         }
         if (PyDict_SetItem(g_spec_cache, cache_key, compiled) < 0) {
@@ -1203,5 +1203,5 @@ dcast_resolve_spec(PyObject *typ)
         }
     }
     Py_DECREF(cache_key);
-    return (DcastSpec *)compiled;
+    return (CastingSpec *)compiled;
 }

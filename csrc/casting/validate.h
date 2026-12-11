@@ -1,6 +1,6 @@
 /* Validation routines. */
-#ifndef DCAST_VALIDATE_H
-#define DCAST_VALIDATE_H
+#ifndef CASTING_VALIDATE_H
+#define CASTING_VALIDATE_H
 
 #include <Python.h>
 
@@ -8,11 +8,11 @@
 #include "spec.h"
 
 /* Returns 1 if obj matches one of the Literal choices (exact type + eq), 0 if not, -1 on error. */
-int dcast_literal_matches(PyObject *obj, const DcastSpec *spec);
+int casting_literal_matches(PyObject *obj, const CastingSpec *spec);
 
 /* Returns 1 if valid, 0 if invalid, -1 on Python exception. */
-int dcast_validate_spec(PyObject *obj, const DcastSpec *spec, DcastRules rules);
+int casting_validate_spec(PyObject *obj, const CastingSpec *spec, CastingRules rules);
 
-PyObject *dcast_py_validate(PyObject *self, PyObject *args, PyObject *kwargs);
+PyObject *casting_py_validate(PyObject *self, PyObject *args, PyObject *kwargs);
 
-#endif /* DCAST_VALIDATE_H */
+#endif /* CASTING_VALIDATE_H */

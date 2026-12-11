@@ -25,7 +25,7 @@ from solidtape.casting.spec import compile_spec
 
 
 def test_spec_cache_eviction_above_max():
-    # Exceeding DCAST_SPEC_CACHE_MAX (4096) clears the cache cleanly and releases
+    # Exceeding CASTING_SPEC_CACHE_MAX (4096) clears the cache cleanly and releases
     # previously cached types without breaking subsequent lookups.
     Sentinel = make_dataclass("CacheEvictSentinel", [("x", int)])
     assert validate(Sentinel(1), Sentinel) is True

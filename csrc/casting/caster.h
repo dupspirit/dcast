@@ -1,6 +1,6 @@
-/* Immutable C-level Caster type storing a compiled DcastRules bitmask. */
-#ifndef DCAST_CASTER_H
-#define DCAST_CASTER_H
+/* Immutable C-level Caster type storing a compiled CastingRules bitmask. */
+#ifndef CASTING_CASTER_H
+#define CASTING_CASTER_H
 
 #include <Python.h>
 
@@ -8,11 +8,11 @@
 
 typedef struct {
     PyObject_HEAD
-    DcastRules rules;
-} DcastCaster;
+    CastingRules rules;
+} CastingCaster;
 
-extern PyObject *DcastCaster_Type;
+extern PyObject *CastingCaster_Type;
 
-int dcast_caster_init(PyObject *module);
+int casting_caster_init(PyObject *module);
 
-#endif /* DCAST_CASTER_H */
+#endif /* CASTING_CASTER_H */

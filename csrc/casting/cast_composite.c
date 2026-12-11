@@ -4,14 +4,14 @@
 #include <stddef.h>
 
 PyObject *
-dcast_cast_union(PyObject *obj, const DcastSpec *spec, DcastRules rules, DcastError *err)
+casting_cast_union(PyObject *obj, const CastingSpec *spec, CastingRules rules, CastingError *err)
 {
     Py_ssize_t count = spec->data.union_.count;
-    DcastSpec **items = spec->data.union_.items;
+    CastingSpec **items = spec->data.union_.items;
 
     /* Pass 1: try exact match (Rule.NONE) first without allocating. */
     for (Py_ssize_t i = 0; i < count; i++) {
-        int ok = dcast_validate_spec(obj, items[i], DCAST_RULES_NONE);
+        int ok = casting_validate_spec(obj, items[i], CASTING_RULES_NONE);
         if (ok < 0) {
             return NULL;
         }
@@ -22,9 +22,9 @@ dcast_cast_union(PyObject *obj, const DcastSpec *spec, DcastRules rules, DcastEr
     }
 
     /* Pass 2: if coercion rules are enabled, try declared order with rules. */
-    if (!dcast_rules_is_none(rules)) {
+    if (!casting_rules_is_none(rules)) {
         for (Py_ssize_t i = 0; i < count; i++) {
-            PyObject *res = dcast_cast_spec(obj, items[i], rules, NULL);
+            PyObject *res = casting_cast_spec(obj, items[i], rules, NULL);
             if (res != NULL) {
                 return res;
             }
@@ -34,13 +34,13 @@ dcast_cast_union(PyObject *obj, const DcastSpec *spec, DcastRules rules, DcastEr
         }
     }
 
-    dcast_err_set_spec(err, spec, obj);
+    casting_err_set_spec(err, spec, obj);
     return NULL;
 }
 
 /* Both field structs start with PyObject *name, enabling a single extra-key checker. */
-typedef char dcast_assert_field_name_offset[
-    (offsetof(DcastField, name) == 0 && offsetof(DcastTypedDictField, name) == 0) ? 1 : -1
+typedef char casting_assert_field_name_offset[
+    (offsetof(CastingField, name) == 0 && offsetof(CastingTypedDictField, name) == 0) ? 1 : -1
 ];
 
 static int
@@ -61,7 +61,7 @@ key_in_fields(PyObject *key, const void *fields, size_t stride, Py_ssize_t count
 static int
 check_extra_keys(PyObject *mapping, int is_dict,
                  const void *fields, size_t stride, Py_ssize_t count,
-                 DcastError *err)
+                 CastingError *err)
 {
     if (is_dict) {
         PyObject *k = NULL;
@@ -75,7 +75,7 @@ check_extra_keys(PyObject *mapping, int is_dict,
                 return -1;
             }
             if (!found) {
-                dcast_err_set_msg(err, "Unexpected key %R", k);
+                casting_err_set_msg(err, "Unexpected key %R", k);
                 Py_DECREF(k);
                 return 0;
             }
@@ -98,7 +98,7 @@ check_extra_keys(PyObject *mapping, int is_dict,
         int found = key_in_fields(k, fields, stride, count);
         if (found <= 0) {
             if (found == 0) {
-                dcast_err_set_msg(err, "Unexpected key %R", k);
+                casting_err_set_msg(err, "Unexpected key %R", k);
             }
             Py_DECREF(k);
             Py_DECREF(iter);
@@ -141,22 +141,22 @@ mapping_get_item(PyObject *mapping, int is_dict, PyObject *key, PyObject **out_v
 
 static PyObject *
 cast_record_from_container(PyObject *obj, PyObject *cls,
-                           const DcastField *fields, Py_ssize_t count,
-                           const DcastSpec *spec, DcastRules rules,
-                           DcastRules map_rule, DcastRules seq_rule,
-                           DcastRules iter_rule, DcastError *err)
+                           const CastingField *fields, Py_ssize_t count,
+                           const CastingSpec *spec, CastingRules rules,
+                           CastingRules map_rule, CastingRules seq_rule,
+                           CastingRules iter_rule, CastingError *err)
 {
-    if (dcast_rules_any(rules, map_rule)) {
+    if (casting_rules_any(rules, map_rule)) {
         int is_dict = PyDict_Check(obj);
         int is_mapping = is_dict;
         if (!is_dict) {
-            is_mapping = PyObject_IsInstance(obj, DcastMappingABC);
+            is_mapping = PyObject_IsInstance(obj, CastingMappingABC);
             if (is_mapping < 0) {
                 return NULL;
             }
         }
         if (is_mapping) {
-            if (!dcast_rules_any(rules, DCAST_R_IGNORE_EXTRA_KEYS)) {
+            if (!casting_rules_any(rules, CASTING_R_IGNORE_EXTRA_KEYS)) {
                 int ok = check_extra_keys(obj, is_dict, fields, sizeof(*fields), count, err);
                 if (ok <= 0) {
                     return NULL;
@@ -176,16 +176,16 @@ cast_record_from_container(PyObject *obj, PyObject *cls,
                 if (found == 0) {
                     if (!fields[i].has_default) {
                         Py_DECREF(kwargs);
-                        dcast_err_set_msg(err,
+                        casting_err_set_msg(err,
                                           "Missing required field %R", fields[i].name);
                         return NULL;
                     }
                     continue;
                 }
-                PyObject *casted = dcast_cast_spec(item, fields[i].spec, rules, err);
+                PyObject *casted = casting_cast_spec(item, fields[i].spec, rules, err);
                 Py_DECREF(item);
                 if (casted == NULL) {
-                    dcast_err_push_field(err, fields[i].name);
+                    casting_err_push_field(err, fields[i].name);
                     Py_DECREF(kwargs);
                     return NULL;
                 }
@@ -196,13 +196,13 @@ cast_record_from_container(PyObject *obj, PyObject *cls,
                 }
                 Py_DECREF(casted);
             }
-            PyObject *res = dcast_call_kwargs(cls, kwargs);
+            PyObject *res = casting_call_kwargs(cls, kwargs);
             Py_DECREF(kwargs);
             return res;
         }
     }
 
-    if (dcast_rules_any(rules, dcast_rules_or(seq_rule, iter_rule)) &&
+    if (casting_rules_any(rules, casting_rules_or(seq_rule, iter_rule)) &&
         (PyList_Check(obj) || PyTuple_Check(obj))) {
         int is_list = PyList_Check(obj);
         Py_ssize_t seq_len = is_list ? PyList_Size(obj) : PyTuple_Size(obj);
@@ -215,7 +215,7 @@ cast_record_from_container(PyObject *obj, PyObject *cls,
             if (fields[i].kw_only) {
                 if (!fields[i].has_default) {
                     Py_DECREF(kwargs);
-                    dcast_err_set_msg(
+                    casting_err_set_msg(
                         err, "Missing required keyword-only field %R", fields[i].name);
                     return NULL;
                 }
@@ -229,10 +229,10 @@ cast_record_from_container(PyObject *obj, PyObject *cls,
                     return NULL;
                 }
                 Py_INCREF(item);
-                PyObject *casted = dcast_cast_spec(item, fields[i].spec, rules, err);
+                PyObject *casted = casting_cast_spec(item, fields[i].spec, rules, err);
                 Py_DECREF(item);
                 if (casted == NULL) {
-                    dcast_err_push_field(err, fields[i].name);
+                    casting_err_push_field(err, fields[i].name);
                     Py_DECREF(kwargs);
                     return NULL;
                 }
@@ -245,29 +245,29 @@ cast_record_from_container(PyObject *obj, PyObject *cls,
                 pos_idx++;
             } else if (!fields[i].has_default) {
                 Py_DECREF(kwargs);
-                dcast_err_set_msg(err, "Missing required field %R", fields[i].name);
+                casting_err_set_msg(err, "Missing required field %R", fields[i].name);
                 return NULL;
             }
         }
         if (pos_idx < seq_len) {
             Py_DECREF(kwargs);
-            dcast_err_set_msg(
+            casting_err_set_msg(
                 err, "Too many positional items: got %zd, expected at most %zd",
                 seq_len, pos_idx);
             return NULL;
         }
-        PyObject *res = dcast_call_kwargs(cls, kwargs);
+        PyObject *res = casting_call_kwargs(cls, kwargs);
         Py_DECREF(kwargs);
         return res;
     }
 
-    if (dcast_rules_any(rules, iter_rule)) {
-        PyObject *iter = dcast_get_generic_iter(obj);
+    if (casting_rules_any(rules, iter_rule)) {
+        PyObject *iter = casting_get_generic_iter(obj);
         if (iter == NULL) {
             if (PyErr_Occurred()) {
                 return NULL;
             }
-            dcast_err_set_spec(err, spec, obj);
+            casting_err_set_spec(err, spec, obj);
             return NULL;
         }
         PyObject *kwargs = PyDict_New();
@@ -282,7 +282,7 @@ cast_record_from_container(PyObject *obj, PyObject *cls,
                 if (!fields[i].has_default) {
                     Py_DECREF(kwargs);
                     Py_DECREF(iter);
-                    dcast_err_set_msg(
+                    casting_err_set_msg(
                         err, "Missing required keyword-only field %R", fields[i].name);
                     return NULL;
                 }
@@ -299,15 +299,15 @@ cast_record_from_container(PyObject *obj, PyObject *cls,
                 if (!fields[i].has_default) {
                     Py_DECREF(kwargs);
                     Py_DECREF(iter);
-                    dcast_err_set_msg(err, "Missing required field %R", fields[i].name);
+                    casting_err_set_msg(err, "Missing required field %R", fields[i].name);
                     return NULL;
                 }
                 continue;
             }
-            PyObject *casted = dcast_cast_spec(item, fields[i].spec, rules, err);
+            PyObject *casted = casting_cast_spec(item, fields[i].spec, rules, err);
             Py_DECREF(item);
             if (casted == NULL) {
-                dcast_err_push_field(err, fields[i].name);
+                casting_err_push_field(err, fields[i].name);
                 Py_DECREF(kwargs);
                 Py_DECREF(iter);
                 return NULL;
@@ -327,7 +327,7 @@ cast_record_from_container(PyObject *obj, PyObject *cls,
                 Py_DECREF(extra);
                 Py_DECREF(kwargs);
                 Py_DECREF(iter);
-                dcast_err_set_msg(
+                casting_err_set_msg(
                     err, "Too many positional items: expected at most %zd", pos_count);
                 return NULL;
             }
@@ -338,21 +338,21 @@ cast_record_from_container(PyObject *obj, PyObject *cls,
             }
         }
         Py_DECREF(iter);
-        PyObject *res = dcast_call_kwargs(cls, kwargs);
+        PyObject *res = casting_call_kwargs(cls, kwargs);
         Py_DECREF(kwargs);
         return res;
     }
 
-    dcast_err_set_spec(err, spec, obj);
+    casting_err_set_spec(err, spec, obj);
     return NULL;
 }
 
 PyObject *
-dcast_cast_dataclass(PyObject *obj, const DcastSpec *spec,
-               DcastRules rules, DcastError *err)
+casting_cast_dataclass(PyObject *obj, const CastingSpec *spec,
+               CastingRules rules, CastingError *err)
 {
     PyObject *cls = spec->data.dataclass.cls;
-    const DcastField *fields = spec->data.dataclass.fields;
+    const CastingField *fields = spec->data.dataclass.fields;
     Py_ssize_t count = spec->data.dataclass.count;
 
     int is_inst = PyObject_IsInstance(obj, cls);
@@ -371,13 +371,13 @@ dcast_cast_dataclass(PyObject *obj, const DcastSpec *spec,
                 Py_DECREF(kwargs);
                 if (PyErr_ExceptionMatches(PyExc_AttributeError)) {
                     PyErr_Clear();
-                    dcast_err_set_msg(err, "Missing field %R", fields[i].name);
+                    casting_err_set_msg(err, "Missing field %R", fields[i].name);
                 }
                 return NULL;
             }
-            PyObject *casted = dcast_cast_spec(attr, fields[i].spec, rules, err);
+            PyObject *casted = casting_cast_spec(attr, fields[i].spec, rules, err);
             if (casted == NULL) {
-                dcast_err_push_field(err, fields[i].name);
+                casting_err_push_field(err, fields[i].name);
                 Py_DECREF(attr);
                 Py_DECREF(kwargs);
                 return NULL;
@@ -398,21 +398,21 @@ dcast_cast_dataclass(PyObject *obj, const DcastSpec *spec,
             Py_INCREF(obj);
             return obj;
         }
-        PyObject *res = dcast_call_kwargs(cls, kwargs);
+        PyObject *res = casting_call_kwargs(cls, kwargs);
         Py_DECREF(kwargs);
         return res;
     }
 
     return cast_record_from_container(
         obj, cls, fields, count, spec, rules,
-        DCAST_R_MAP_TO_DATACLASS, DCAST_R_SEQ_TO_DATACLASS,
-        DCAST_R_ITER_TO_DATACLASS, err);
+        CASTING_R_MAP_TO_DATACLASS, CASTING_R_SEQ_TO_DATACLASS,
+        CASTING_R_ITER_TO_DATACLASS, err);
 }
 
 PyObject *
-dcast_cast_literal(PyObject *obj, const DcastSpec *spec, DcastError *err)
+casting_cast_literal(PyObject *obj, const CastingSpec *spec, CastingError *err)
 {
-    int ok = dcast_literal_matches(obj, spec);
+    int ok = casting_literal_matches(obj, spec);
     if (ok < 0) {
         return NULL;
     }
@@ -420,12 +420,12 @@ dcast_cast_literal(PyObject *obj, const DcastSpec *spec, DcastError *err)
         Py_INCREF(obj);
         return obj;
     }
-    dcast_err_set_spec(err, spec, obj);
+    casting_err_set_spec(err, spec, obj);
     return NULL;
 }
 
 PyObject *
-dcast_cast_enum(PyObject *obj, const DcastSpec *spec, DcastRules rules, DcastError *err)
+casting_cast_enum(PyObject *obj, const CastingSpec *spec, CastingRules rules, CastingError *err)
 {
     PyObject *cls = spec->data.enum_.cls;
 
@@ -438,11 +438,11 @@ dcast_cast_enum(PyObject *obj, const DcastSpec *spec, DcastRules rules, DcastErr
         return obj;
     }
 
-    if (dcast_rules_any(rules, DCAST_R_VALUE_TO_ENUM)) {
+    if (casting_rules_any(rules, CASTING_R_VALUE_TO_ENUM)) {
         PyObject *lookup = obj;
         PyObject *coerced = NULL;
         if (spec->data.enum_.value_spec != NULL) {
-            coerced = dcast_cast_spec(
+            coerced = casting_cast_spec(
                 obj, spec->data.enum_.value_spec, rules, NULL);
             if (coerced == NULL) {
                 if (PyErr_Occurred()) {
@@ -468,7 +468,7 @@ dcast_cast_enum(PyObject *obj, const DcastSpec *spec, DcastRules rules, DcastErr
         }
     }
 
-    if (dcast_rules_any(rules, DCAST_R_NAME_TO_ENUM) && PyUnicode_Check(obj)) {
+    if (casting_rules_any(rules, CASTING_R_NAME_TO_ENUM) && PyUnicode_Check(obj)) {
         PyObject *res = PyObject_GetItem(cls, obj);
         if (res != NULL) {
             return res;
@@ -480,18 +480,18 @@ dcast_cast_enum(PyObject *obj, const DcastSpec *spec, DcastRules rules, DcastErr
         }
     }
 
-    dcast_err_set_spec(err, spec, obj);
+    casting_err_set_spec(err, spec, obj);
     return NULL;
 }
 
 static PyObject *
-cast_typeddict_from_mapping(PyObject *mapping, int is_dict, const DcastSpec *spec,
-                            DcastRules rules, DcastError *err, int allow_reuse)
+cast_typeddict_from_mapping(PyObject *mapping, int is_dict, const CastingSpec *spec,
+                            CastingRules rules, CastingError *err, int allow_reuse)
 {
-    const DcastTypedDictField *fields = spec->data.typeddict.fields;
+    const CastingTypedDictField *fields = spec->data.typeddict.fields;
     Py_ssize_t count = spec->data.typeddict.count;
 
-    if (!dcast_rules_any(rules, DCAST_R_IGNORE_EXTRA_KEYS)) {
+    if (!casting_rules_any(rules, CASTING_R_IGNORE_EXTRA_KEYS)) {
         int ok = check_extra_keys(mapping, is_dict, fields, sizeof(*fields), count, err);
         if (ok <= 0) {
             return NULL;
@@ -513,15 +513,15 @@ cast_typeddict_from_mapping(PyObject *mapping, int is_dict, const DcastSpec *spe
         if (found == 0) {
             if (fields[i].required) {
                 Py_DECREF(out);
-                dcast_err_set_msg(err, "Missing required key %R", fields[i].name);
+                casting_err_set_msg(err, "Missing required key %R", fields[i].name);
                 return NULL;
             }
             continue;
         }
-        PyObject *casted = dcast_cast_spec(item, fields[i].spec, rules, err);
+        PyObject *casted = casting_cast_spec(item, fields[i].spec, rules, err);
         if (casted == NULL) {
             Py_DECREF(item);
-            dcast_err_push_key(err, fields[i].name);
+            casting_err_push_key(err, fields[i].name);
             Py_DECREF(out);
             return NULL;
         }
@@ -545,15 +545,15 @@ cast_typeddict_from_mapping(PyObject *mapping, int is_dict, const DcastSpec *spe
 }
 
 PyObject *
-dcast_cast_typeddict(PyObject *obj, const DcastSpec *spec,
-               DcastRules rules, DcastError *err)
+casting_cast_typeddict(PyObject *obj, const CastingSpec *spec,
+               CastingRules rules, CastingError *err)
 {
     if (PyDict_Check(obj)) {
         return cast_typeddict_from_mapping(obj, 1, spec, rules, err, 1);
     }
 
-    if (dcast_rules_any(rules, DCAST_R_MAP_TO_DICT)) {
-        int is_mapping = PyObject_IsInstance(obj, DcastMappingABC);
+    if (casting_rules_any(rules, CASTING_R_MAP_TO_DICT)) {
+        int is_mapping = PyObject_IsInstance(obj, CastingMappingABC);
         if (is_mapping < 0) {
             return NULL;
         }
@@ -563,7 +563,7 @@ dcast_cast_typeddict(PyObject *obj, const DcastSpec *spec,
     }
 
     PyObject *record = NULL;
-    int rec_rc = dcast_extract_record_dict(obj, rules, err, &record);
+    int rec_rc = casting_extract_record_dict(obj, rules, err, &record);
     if (rec_rc < 0) {
         return NULL;
     }
@@ -573,13 +573,13 @@ dcast_cast_typeddict(PyObject *obj, const DcastSpec *spec,
         return out;
     }
 
-    if (dcast_rules_any(rules, DCAST_R_ITER_TO_DICT)) {
-        PyObject *iter = dcast_get_generic_iter(obj);
+    if (casting_rules_any(rules, CASTING_R_ITER_TO_DICT)) {
+        PyObject *iter = casting_get_generic_iter(obj);
         if (iter == NULL) {
             if (PyErr_Occurred()) {
                 return NULL;
             }
-            dcast_err_set_spec(err, spec, obj);
+            casting_err_set_spec(err, spec, obj);
             return NULL;
         }
         PyObject *tmp = PyDict_New();
@@ -599,8 +599,8 @@ dcast_cast_typeddict(PyObject *obj, const DcastSpec *spec,
                 k = PyList_GetItem(pair, 0);
                 v = PyList_GetItem(pair, 1);
             } else {
-                dcast_err_set_type(err, "2-element tuple or list", pair);
-                dcast_err_push_index(err, idx);
+                casting_err_set_type(err, "2-element tuple or list", pair);
+                casting_err_push_index(err, idx);
                 Py_DECREF(pair);
                 Py_DECREF(iter);
                 Py_DECREF(tmp);
@@ -612,8 +612,8 @@ dcast_cast_typeddict(PyObject *obj, const DcastSpec *spec,
                 int is_unhashable = PyErr_ExceptionMatches(PyExc_TypeError);
                 if (is_unhashable) {
                     PyErr_Clear();
-                    dcast_err_set_type(err, "hashable key", k);
-                    dcast_err_push_dict_key(err, k);
+                    casting_err_set_type(err, "hashable key", k);
+                    casting_err_push_dict_key(err, k);
                 }
                 Py_DECREF(k);
                 Py_DECREF(v);
@@ -637,16 +637,16 @@ dcast_cast_typeddict(PyObject *obj, const DcastSpec *spec,
         return out;
     }
 
-    dcast_err_set_spec(err, spec, obj);
+    casting_err_set_spec(err, spec, obj);
     return NULL;
 }
 
 PyObject *
-dcast_cast_namedtuple(PyObject *obj, const DcastSpec *spec,
-                DcastRules rules, DcastError *err)
+casting_cast_namedtuple(PyObject *obj, const CastingSpec *spec,
+                CastingRules rules, CastingError *err)
 {
     PyObject *cls = spec->data.namedtuple.cls;
-    const DcastField *fields = spec->data.namedtuple.fields;
+    const CastingField *fields = spec->data.namedtuple.fields;
     Py_ssize_t count = spec->data.namedtuple.count;
 
     int is_inst = PyObject_IsInstance(obj, cls);
@@ -655,7 +655,7 @@ dcast_cast_namedtuple(PyObject *obj, const DcastSpec *spec,
     }
     if (is_inst) {
         if (!PyTuple_Check(obj) || PyTuple_Size(obj) != count) {
-            dcast_err_set_spec(err, spec, obj);
+            casting_err_set_spec(err, spec, obj);
             return NULL;
         }
         PyObject *kwargs = PyDict_New();
@@ -669,9 +669,9 @@ dcast_cast_namedtuple(PyObject *obj, const DcastSpec *spec,
                 Py_DECREF(kwargs);
                 return NULL;
             }
-            PyObject *casted = dcast_cast_spec(item, fields[i].spec, rules, err);
+            PyObject *casted = casting_cast_spec(item, fields[i].spec, rules, err);
             if (casted == NULL) {
-                dcast_err_push_field(err, fields[i].name);
+                casting_err_push_field(err, fields[i].name);
                 Py_DECREF(kwargs);
                 return NULL;
             }
@@ -690,13 +690,13 @@ dcast_cast_namedtuple(PyObject *obj, const DcastSpec *spec,
             Py_INCREF(obj);
             return obj;
         }
-        PyObject *res = dcast_call_kwargs(cls, kwargs);
+        PyObject *res = casting_call_kwargs(cls, kwargs);
         Py_DECREF(kwargs);
         return res;
     }
 
     return cast_record_from_container(
         obj, cls, fields, count, spec, rules,
-        DCAST_R_MAP_TO_NAMEDTUPLE, DCAST_R_SEQ_TO_NAMEDTUPLE,
-        DCAST_R_ITER_TO_NAMEDTUPLE, err);
+        CASTING_R_MAP_TO_NAMEDTUPLE, CASTING_R_SEQ_TO_NAMEDTUPLE,
+        CASTING_R_ITER_TO_NAMEDTUPLE, err);
 }

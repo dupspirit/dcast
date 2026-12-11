@@ -1,6 +1,6 @@
 /* Runtime constraint checks for SPEC_CONSTRAINED. */
-#ifndef DCAST_CONSTRAINTS_H
-#define DCAST_CONSTRAINTS_H
+#ifndef CASTING_CONSTRAINTS_H
+#define CASTING_CONSTRAINTS_H
 
 #include <Python.h>
 
@@ -12,6 +12,6 @@
  * Returns 1 if all pass, 0 if any constraint fails (recording into err if non-NULL),
  * or -1 if an unexpected Python exception occurred.
  */
-int dcast_check_constraints(PyObject *val, const DcastSpec *spec, DcastError *err);
+int casting_check_constraints(PyObject *val, const CastingSpec *spec, CastingError *err);
 
-#endif /* DCAST_CONSTRAINTS_H */
+#endif /* CASTING_CONSTRAINTS_H */

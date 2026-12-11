@@ -4,7 +4,7 @@
 #include "spec.h"
 #include "validate.h"
 
-PyObject *DcastCaster_Type = NULL;
+PyObject *CastingCaster_Type = NULL;
 
 static PyObject *
 caster_new(PyTypeObject *type, PyObject *args, PyObject *kwargs)
@@ -16,15 +16,15 @@ caster_new(PyTypeObject *type, PyObject *args, PyObject *kwargs)
         return NULL;
     }
 
-    DcastRules rules = DCAST_RULES_BASIC;
+    CastingRules rules = CASTING_RULES_BASIC;
     if (rules_obj != NULL) {
-        if (dcast_parse_rules(rules_obj, &rules) < 0) {
+        if (casting_parse_rules(rules_obj, &rules) < 0) {
             return NULL;
         }
     }
 
     allocfunc alloc_fn = (allocfunc)PyType_GetSlot(type, Py_tp_alloc);
-    DcastCaster *self = (DcastCaster *)alloc_fn(type, 0);
+    CastingCaster *self = (CastingCaster *)alloc_fn(type, 0);
     if (self == NULL) {
         return NULL;
     }
@@ -44,8 +44,8 @@ caster_dealloc(PyObject *obj)
 static PyObject *
 caster_repr(PyObject *obj)
 {
-    DcastCaster *self = (DcastCaster *)obj;
-    PyObject *rules_str = dcast_rules_format_repr(self->rules);
+    CastingCaster *self = (CastingCaster *)obj;
+    PyObject *rules_str = casting_rules_format_repr(self->rules);
     if (rules_str == NULL) {
         return NULL;
     }
@@ -57,12 +57,12 @@ caster_repr(PyObject *obj)
 static PyObject *
 caster_richcompare(PyObject *self_obj, PyObject *other, int op)
 {
-    if (!PyObject_TypeCheck(other, (PyTypeObject *)DcastCaster_Type) ||
+    if (!PyObject_TypeCheck(other, (PyTypeObject *)CastingCaster_Type) ||
         (op != Py_EQ && op != Py_NE)) {
         Py_RETURN_NOTIMPLEMENTED;
     }
-    DcastCaster *a = (DcastCaster *)self_obj;
-    DcastCaster *b = (DcastCaster *)other;
+    CastingCaster *a = (CastingCaster *)self_obj;
+    CastingCaster *b = (CastingCaster *)other;
     int eq = (a->rules.lo == b->rules.lo && a->rules.hi == b->rules.hi);
     return PyBool_FromLong(op == Py_EQ ? eq : !eq);
 }
@@ -70,7 +70,7 @@ caster_richcompare(PyObject *self_obj, PyObject *other, int op)
 static Py_hash_t
 caster_hash(PyObject *obj)
 {
-    DcastCaster *self = (DcastCaster *)obj;
+    CastingCaster *self = (CastingCaster *)obj;
     uint64_t h = self->rules.lo ^ (self->rules.hi * 0x9e3779b97f4a7c15ULL);
     h ^= h >> 33;
     h *= 0xff51afd7ed558ccdULL;
@@ -83,22 +83,22 @@ static PyObject *
 caster_get_rules(PyObject *obj, void *closure)
 {
     (void)closure;
-    DcastCaster *self = (DcastCaster *)obj;
-    return dcast_rules_to_py(self->rules);
+    CastingCaster *self = (CastingCaster *)obj;
+    return casting_rules_to_py(self->rules);
 }
 
 static PyObject *
 caster_get_rule_names(PyObject *obj, void *closure)
 {
     (void)closure;
-    DcastCaster *self = (DcastCaster *)obj;
-    return dcast_rules_to_names(self->rules);
+    CastingCaster *self = (CastingCaster *)obj;
+    return casting_rules_to_names(self->rules);
 }
 
 static PyObject *
 caster_validate(PyObject *self_obj, PyObject *args, PyObject *kwargs)
 {
-    DcastCaster *self = (DcastCaster *)self_obj;
+    CastingCaster *self = (CastingCaster *)self_obj;
     static char *kwlist[] = {"obj", "typ", NULL};
     PyObject *obj = NULL;
     PyObject *typ = NULL;
@@ -108,12 +108,12 @@ caster_validate(PyObject *self_obj, PyObject *args, PyObject *kwargs)
         return NULL;
     }
 
-    DcastSpec *spec = dcast_resolve_spec(typ);
+    CastingSpec *spec = casting_resolve_spec(typ);
     if (spec == NULL) {
         return NULL;
     }
 
-    int ok = dcast_validate_spec(obj, spec, self->rules);
+    int ok = casting_validate_spec(obj, spec, self->rules);
     Py_DECREF(spec);
     if (ok < 0) {
         return NULL;
@@ -124,7 +124,7 @@ caster_validate(PyObject *self_obj, PyObject *args, PyObject *kwargs)
 static PyObject *
 caster_cast(PyObject *self_obj, PyObject *args, PyObject *kwargs)
 {
-    DcastCaster *self = (DcastCaster *)self_obj;
+    CastingCaster *self = (CastingCaster *)self_obj;
     static char *kwlist[] = {"obj", "typ", "default", NULL};
     PyObject *obj = NULL;
     PyObject *typ = NULL;
@@ -135,12 +135,12 @@ caster_cast(PyObject *self_obj, PyObject *args, PyObject *kwargs)
         return NULL;
     }
 
-    DcastSpec *spec = dcast_resolve_spec(typ);
+    CastingSpec *spec = casting_resolve_spec(typ);
     if (spec == NULL) {
         return NULL;
     }
 
-    PyObject *result = dcast_cast_with_default(obj, spec, self->rules, default_val);
+    PyObject *result = casting_cast_with_default(obj, spec, self->rules, default_val);
     Py_DECREF(spec);
     return result;
 }
@@ -179,24 +179,24 @@ static PyType_Slot caster_type_slots[] = {
 
 static PyType_Spec caster_type_spec = {
     .name = "solidtape.casting.Caster",
-    .basicsize = sizeof(DcastCaster),
+    .basicsize = sizeof(CastingCaster),
     .itemsize = 0,
     .flags = Py_TPFLAGS_DEFAULT,
     .slots = caster_type_slots,
 };
 
 int
-dcast_caster_init(PyObject *module)
+casting_caster_init(PyObject *module)
 {
-    DcastCaster_Type = PyType_FromSpec(&caster_type_spec);
-    if (DcastCaster_Type == NULL) {
+    CastingCaster_Type = PyType_FromSpec(&caster_type_spec);
+    if (CastingCaster_Type == NULL) {
         return -1;
     }
-    if (PyModule_AddObject(module, "Caster", DcastCaster_Type) < 0) {
-        Py_DECREF(DcastCaster_Type);
-        DcastCaster_Type = NULL;
+    if (PyModule_AddObject(module, "Caster", CastingCaster_Type) < 0) {
+        Py_DECREF(CastingCaster_Type);
+        CastingCaster_Type = NULL;
         return -1;
     }
-    Py_INCREF(DcastCaster_Type);
+    Py_INCREF(CastingCaster_Type);
     return 0;
 }

@@ -4,80 +4,80 @@
 
 #include <math.h>
 
-PyObject *dcast_str_decimal_mod = NULL;
-PyObject *dcast_str_Decimal_cls = NULL;
-PyObject *dcast_str_uuid_mod = NULL;
-PyObject *dcast_str_UUID_cls = NULL;
-PyObject *dcast_str_datetime_mod = NULL;
-PyObject *dcast_str_datetime_cls = NULL;
-PyObject *dcast_str_date_cls = NULL;
-PyObject *dcast_str_time_cls = NULL;
-PyObject *dcast_str_timedelta_cls = NULL;
-PyObject *dcast_str_pathlib_mod = NULL;
-PyObject *dcast_str_PurePath_cls = NULL;
-PyObject *dcast_str_enum_mod = NULL;
-PyObject *dcast_str_Enum_cls = NULL;
+PyObject *casting_str_decimal_mod = NULL;
+PyObject *casting_str_Decimal_cls = NULL;
+PyObject *casting_str_uuid_mod = NULL;
+PyObject *casting_str_UUID_cls = NULL;
+PyObject *casting_str_datetime_mod = NULL;
+PyObject *casting_str_datetime_cls = NULL;
+PyObject *casting_str_date_cls = NULL;
+PyObject *casting_str_time_cls = NULL;
+PyObject *casting_str_timedelta_cls = NULL;
+PyObject *casting_str_pathlib_mod = NULL;
+PyObject *casting_str_PurePath_cls = NULL;
+PyObject *casting_str_enum_mod = NULL;
+PyObject *casting_str_Enum_cls = NULL;
 
-static PyObject *dcast_str_dataclasses_mod = NULL;
-static PyObject *dcast_str_fields = NULL;
-static PyObject *dcast_str_dataclass_fields = NULL;
-static PyObject *dcast_str_name = NULL;
-static PyObject *dcast_str_nt_fields = NULL;
-static PyObject *dcast_str_value = NULL;
-static PyObject *dcast_utc_epoch = NULL;
-static PyObject *dcast_naive_epoch = NULL;
+static PyObject *casting_str_dataclasses_mod = NULL;
+static PyObject *casting_str_fields = NULL;
+static PyObject *casting_str_dataclass_fields = NULL;
+static PyObject *casting_str_name = NULL;
+static PyObject *casting_str_nt_fields = NULL;
+static PyObject *casting_str_value = NULL;
+static PyObject *casting_utc_epoch = NULL;
+static PyObject *casting_naive_epoch = NULL;
 
 int
-dcast_cast_init(void)
+casting_cast_init(void)
 {
-    dcast_str_decimal_mod = PyUnicode_InternFromString("decimal");
-    dcast_str_Decimal_cls = PyUnicode_InternFromString("Decimal");
-    dcast_str_uuid_mod = PyUnicode_InternFromString("uuid");
-    dcast_str_UUID_cls = PyUnicode_InternFromString("UUID");
-    dcast_str_datetime_mod = PyUnicode_InternFromString("datetime");
-    dcast_str_datetime_cls = PyUnicode_InternFromString("datetime");
-    dcast_str_date_cls = PyUnicode_InternFromString("date");
-    dcast_str_time_cls = PyUnicode_InternFromString("time");
-    dcast_str_timedelta_cls = PyUnicode_InternFromString("timedelta");
-    dcast_str_pathlib_mod = PyUnicode_InternFromString("pathlib");
-    dcast_str_PurePath_cls = PyUnicode_InternFromString("PurePath");
-    dcast_str_enum_mod = PyUnicode_InternFromString("enum");
-    dcast_str_Enum_cls = PyUnicode_InternFromString("Enum");
-    dcast_str_dataclasses_mod = PyUnicode_InternFromString("dataclasses");
-    dcast_str_fields = PyUnicode_InternFromString("fields");
-    dcast_str_dataclass_fields = PyUnicode_InternFromString("__dataclass_fields__");
-    dcast_str_name = PyUnicode_InternFromString("name");
-    dcast_str_nt_fields = PyUnicode_InternFromString("_fields");
-    dcast_str_value = PyUnicode_InternFromString("value");
-    if (dcast_str_decimal_mod == NULL || dcast_str_Decimal_cls == NULL ||
-        dcast_str_uuid_mod == NULL || dcast_str_UUID_cls == NULL ||
-        dcast_str_datetime_mod == NULL || dcast_str_datetime_cls == NULL ||
-        dcast_str_date_cls == NULL || dcast_str_time_cls == NULL ||
-        dcast_str_timedelta_cls == NULL || dcast_str_pathlib_mod == NULL ||
-        dcast_str_PurePath_cls == NULL || dcast_str_enum_mod == NULL ||
-        dcast_str_Enum_cls == NULL || dcast_str_dataclasses_mod == NULL ||
-        dcast_str_fields == NULL || dcast_str_dataclass_fields == NULL ||
-        dcast_str_name == NULL || dcast_str_nt_fields == NULL ||
-        dcast_str_value == NULL) {
-        Py_CLEAR(dcast_str_decimal_mod);
-        Py_CLEAR(dcast_str_Decimal_cls);
-        Py_CLEAR(dcast_str_uuid_mod);
-        Py_CLEAR(dcast_str_UUID_cls);
-        Py_CLEAR(dcast_str_datetime_mod);
-        Py_CLEAR(dcast_str_datetime_cls);
-        Py_CLEAR(dcast_str_date_cls);
-        Py_CLEAR(dcast_str_time_cls);
-        Py_CLEAR(dcast_str_timedelta_cls);
-        Py_CLEAR(dcast_str_pathlib_mod);
-        Py_CLEAR(dcast_str_PurePath_cls);
-        Py_CLEAR(dcast_str_enum_mod);
-        Py_CLEAR(dcast_str_Enum_cls);
-        Py_CLEAR(dcast_str_dataclasses_mod);
-        Py_CLEAR(dcast_str_fields);
-        Py_CLEAR(dcast_str_dataclass_fields);
-        Py_CLEAR(dcast_str_name);
-        Py_CLEAR(dcast_str_nt_fields);
-        Py_CLEAR(dcast_str_value);
+    casting_str_decimal_mod = PyUnicode_InternFromString("decimal");
+    casting_str_Decimal_cls = PyUnicode_InternFromString("Decimal");
+    casting_str_uuid_mod = PyUnicode_InternFromString("uuid");
+    casting_str_UUID_cls = PyUnicode_InternFromString("UUID");
+    casting_str_datetime_mod = PyUnicode_InternFromString("datetime");
+    casting_str_datetime_cls = PyUnicode_InternFromString("datetime");
+    casting_str_date_cls = PyUnicode_InternFromString("date");
+    casting_str_time_cls = PyUnicode_InternFromString("time");
+    casting_str_timedelta_cls = PyUnicode_InternFromString("timedelta");
+    casting_str_pathlib_mod = PyUnicode_InternFromString("pathlib");
+    casting_str_PurePath_cls = PyUnicode_InternFromString("PurePath");
+    casting_str_enum_mod = PyUnicode_InternFromString("enum");
+    casting_str_Enum_cls = PyUnicode_InternFromString("Enum");
+    casting_str_dataclasses_mod = PyUnicode_InternFromString("dataclasses");
+    casting_str_fields = PyUnicode_InternFromString("fields");
+    casting_str_dataclass_fields = PyUnicode_InternFromString("__dataclass_fields__");
+    casting_str_name = PyUnicode_InternFromString("name");
+    casting_str_nt_fields = PyUnicode_InternFromString("_fields");
+    casting_str_value = PyUnicode_InternFromString("value");
+    if (casting_str_decimal_mod == NULL || casting_str_Decimal_cls == NULL ||
+        casting_str_uuid_mod == NULL || casting_str_UUID_cls == NULL ||
+        casting_str_datetime_mod == NULL || casting_str_datetime_cls == NULL ||
+        casting_str_date_cls == NULL || casting_str_time_cls == NULL ||
+        casting_str_timedelta_cls == NULL || casting_str_pathlib_mod == NULL ||
+        casting_str_PurePath_cls == NULL || casting_str_enum_mod == NULL ||
+        casting_str_Enum_cls == NULL || casting_str_dataclasses_mod == NULL ||
+        casting_str_fields == NULL || casting_str_dataclass_fields == NULL ||
+        casting_str_name == NULL || casting_str_nt_fields == NULL ||
+        casting_str_value == NULL) {
+        Py_CLEAR(casting_str_decimal_mod);
+        Py_CLEAR(casting_str_Decimal_cls);
+        Py_CLEAR(casting_str_uuid_mod);
+        Py_CLEAR(casting_str_UUID_cls);
+        Py_CLEAR(casting_str_datetime_mod);
+        Py_CLEAR(casting_str_datetime_cls);
+        Py_CLEAR(casting_str_date_cls);
+        Py_CLEAR(casting_str_time_cls);
+        Py_CLEAR(casting_str_timedelta_cls);
+        Py_CLEAR(casting_str_pathlib_mod);
+        Py_CLEAR(casting_str_PurePath_cls);
+        Py_CLEAR(casting_str_enum_mod);
+        Py_CLEAR(casting_str_Enum_cls);
+        Py_CLEAR(casting_str_dataclasses_mod);
+        Py_CLEAR(casting_str_fields);
+        Py_CLEAR(casting_str_dataclass_fields);
+        Py_CLEAR(casting_str_name);
+        Py_CLEAR(casting_str_nt_fields);
+        Py_CLEAR(casting_str_value);
         return -1;
     }
     return 0;
@@ -87,7 +87,7 @@ static inline int
 is_known_builtin_exact(PyObject *obj)
 {
     return obj == Py_None ||
-           dcast_is_bool(obj) ||
+           casting_is_bool(obj) ||
            PyUnicode_CheckExact(obj) ||
            PyLong_CheckExact(obj) ||
            PyFloat_CheckExact(obj) ||
@@ -102,7 +102,7 @@ is_known_builtin_exact(PyObject *obj)
 }
 
 int
-dcast_is_stdlib_instance(PyObject *obj, PyObject *mod_key, PyObject *cls_key)
+casting_is_stdlib_instance(PyObject *obj, PyObject *mod_key, PyObject *cls_key)
 {
     if (is_known_builtin_exact(obj)) {
         return 0;
@@ -126,7 +126,7 @@ dcast_is_stdlib_instance(PyObject *obj, PyObject *mod_key, PyObject *cls_key)
 }
 
 int
-dcast_decimal_is_finite(PyObject *obj)
+casting_decimal_is_finite(PyObject *obj)
 {
     PyObject *fin = PyObject_CallMethod(obj, "is_finite", NULL);
     if (fin == NULL) {
@@ -143,9 +143,9 @@ dcast_decimal_is_finite(PyObject *obj)
  * if non-finite or overflowing to inf (exception set only on unexpected error).
  */
 PyObject *
-dcast_decimal_to_finite_float(PyObject *obj)
+casting_decimal_to_finite_float(PyObject *obj)
 {
-    int fin = dcast_decimal_is_finite(obj);
+    int fin = casting_decimal_is_finite(obj);
     if (fin <= 0) {
         return NULL;
     }
@@ -171,19 +171,19 @@ dcast_decimal_to_finite_float(PyObject *obj)
 static int
 ensure_datetime_epochs(void)
 {
-    if (dcast_utc_epoch != NULL && dcast_naive_epoch != NULL) {
+    if (casting_utc_epoch != NULL && casting_naive_epoch != NULL) {
         return 0;
     }
-    PyObject *mod = PyImport_GetModule(dcast_str_datetime_mod);
+    PyObject *mod = PyImport_GetModule(casting_str_datetime_mod);
     if (mod == NULL) {
         if (!PyErr_Occurred()) {
-            mod = PyImport_Import(dcast_str_datetime_mod);
+            mod = PyImport_Import(casting_str_datetime_mod);
         }
         if (mod == NULL) {
             return -1;
         }
     }
-    PyObject *dt_cls = PyObject_GetAttr(mod, dcast_str_datetime_cls);
+    PyObject *dt_cls = PyObject_GetAttr(mod, casting_str_datetime_cls);
     PyObject *tz_cls = PyObject_GetAttrString(mod, "timezone");
     Py_DECREF(mod);
     if (dt_cls == NULL || tz_cls == NULL) {
@@ -206,13 +206,13 @@ ensure_datetime_epochs(void)
         Py_XDECREF(aware);
         return -1;
     }
-    dcast_naive_epoch = naive;
-    dcast_utc_epoch = aware;
+    casting_naive_epoch = naive;
+    casting_utc_epoch = aware;
     return 0;
 }
 
 void
-dcast_err_set_local_time_exc(DcastError *err, const char *action, PyObject *obj)
+casting_err_set_local_time_exc(CastingError *err, const char *action, PyObject *obj)
 {
     PyObject *etype = NULL;
     PyObject *eval = NULL;
@@ -225,11 +225,11 @@ dcast_err_set_local_time_exc(DcastError *err, const char *action, PyObject *obj)
             PyErr_Clear();
         }
         if (type_name != NULL && eval != NULL) {
-            dcast_err_set_msg(err, "%s %R (%S: %S)", action, obj, type_name, eval);
+            casting_err_set_msg(err, "%s %R (%S: %S)", action, obj, type_name, eval);
         } else if (eval != NULL) {
-            dcast_err_set_msg(err, "%s %R (%S)", action, obj, eval);
+            casting_err_set_msg(err, "%s %R (%S)", action, obj, eval);
         } else {
-            dcast_err_set_msg(err, "%s %R", action, obj);
+            casting_err_set_msg(err, "%s %R", action, obj);
         }
         Py_XDECREF(type_name);
     }
@@ -246,7 +246,7 @@ dcast_err_set_local_time_exc(DcastError *err, const char *action, PyObject *obj)
  * Uses epoch subtraction for UTC/aware so pre-1970 timestamps work portably on Windows.
  */
 PyObject *
-dcast_datetime_to_timestamp(PyObject *obj, DcastRules rules, DcastError *err)
+casting_datetime_to_timestamp(PyObject *obj, CastingRules rules, CastingError *err)
 {
     PyObject *utcoff = PyObject_CallMethod(obj, "utcoffset", NULL);
     if (utcoff == NULL) {
@@ -255,13 +255,13 @@ dcast_datetime_to_timestamp(PyObject *obj, DcastRules rules, DcastError *err)
     int is_naive = (utcoff == Py_None);
     Py_DECREF(utcoff);
 
-    if (is_naive && dcast_rules_any(rules, DCAST_R_TIMESTAMP_LOCAL_TIME)) {
+    if (is_naive && casting_rules_any(rules, CASTING_R_TIMESTAMP_LOCAL_TIME)) {
         PyObject *res = PyObject_CallMethod(obj, "timestamp", NULL);
         if (res == NULL &&
             (PyErr_ExceptionMatches(PyExc_OSError) ||
              PyErr_ExceptionMatches(PyExc_OverflowError) ||
              PyErr_ExceptionMatches(PyExc_ValueError))) {
-            dcast_err_set_local_time_exc(
+            casting_err_set_local_time_exc(
                 err, "Cannot convert naive datetime to local timestamp", obj);
         }
         return res;
@@ -270,7 +270,7 @@ dcast_datetime_to_timestamp(PyObject *obj, DcastRules rules, DcastError *err)
     if (ensure_datetime_epochs() < 0) {
         return NULL;
     }
-    PyObject *epoch = is_naive ? dcast_naive_epoch : dcast_utc_epoch;
+    PyObject *epoch = is_naive ? casting_naive_epoch : casting_utc_epoch;
 
     PyObject *delta = PyNumber_Subtract(obj, epoch);
     if (delta == NULL) {
@@ -282,7 +282,7 @@ dcast_datetime_to_timestamp(PyObject *obj, DcastRules rules, DcastError *err)
 }
 
 PyObject *
-dcast_call_kwargs(PyObject *cls, PyObject *kwargs)
+casting_call_kwargs(PyObject *cls, PyObject *kwargs)
 {
     PyObject *empty_args = PyTuple_New(0);
     if (empty_args == NULL) {
@@ -299,14 +299,14 @@ dcast_call_kwargs(PyObject *cls, PyObject *kwargs)
  * iterable; returns NULL with an exception set on unexpected Python errors.
  */
 PyObject *
-dcast_get_generic_iter(PyObject *obj)
+casting_get_generic_iter(PyObject *obj)
 {
     if (PyUnicode_Check(obj) || PyBytes_Check(obj) ||
         PyByteArray_Check(obj) || PyDict_Check(obj)) {
         return NULL;
     }
     if (!PyList_Check(obj) && !PyTuple_Check(obj) && !PyAnySet_Check(obj)) {
-        int is_mapping = PyObject_IsInstance(obj, DcastMappingABC);
+        int is_mapping = PyObject_IsInstance(obj, CastingMappingABC);
         if (is_mapping < 0) {
             return NULL;
         }
@@ -323,14 +323,14 @@ dcast_get_generic_iter(PyObject *obj)
 }
 
 static int
-extract_dataclass_dict(PyObject *obj, DcastError *err, PyObject **out_dict)
+extract_dataclass_dict(PyObject *obj, CastingError *err, PyObject **out_dict)
 {
     if (is_known_builtin_exact(obj) || PyType_Check(obj)) {
         return 0;
     }
 
     PyObject *dc_fields = PyObject_GetAttr((PyObject *)Py_TYPE(obj),
-                                           dcast_str_dataclass_fields);
+                                           casting_str_dataclass_fields);
     if (dc_fields == NULL) {
         if (PyErr_ExceptionMatches(PyExc_AttributeError)) {
             PyErr_Clear();
@@ -344,11 +344,11 @@ extract_dataclass_dict(PyObject *obj, DcastError *err, PyObject **out_dict)
         return 0;
     }
 
-    PyObject *mod = PyImport_GetModule(dcast_str_dataclasses_mod);
+    PyObject *mod = PyImport_GetModule(casting_str_dataclasses_mod);
     if (mod == NULL) {
         return PyErr_Occurred() ? -1 : 0;
     }
-    PyObject *fields = PyObject_CallMethodObjArgs(mod, dcast_str_fields, obj, NULL);
+    PyObject *fields = PyObject_CallMethodObjArgs(mod, casting_str_fields, obj, NULL);
     Py_DECREF(mod);
     if (fields == NULL) {
         return -1;
@@ -372,7 +372,7 @@ extract_dataclass_dict(PyObject *obj, DcastError *err, PyObject **out_dict)
             Py_DECREF(out);
             return -1;
         }
-        PyObject *name = PyObject_GetAttr(f, dcast_str_name);
+        PyObject *name = PyObject_GetAttr(f, casting_str_name);
         if (name == NULL) {
             Py_DECREF(fields);
             Py_DECREF(out);
@@ -382,7 +382,7 @@ extract_dataclass_dict(PyObject *obj, DcastError *err, PyObject **out_dict)
         if (val == NULL) {
             if (PyErr_ExceptionMatches(PyExc_AttributeError)) {
                 PyErr_Clear();
-                dcast_err_set_msg(err, "Missing field %R", name);
+                casting_err_set_msg(err, "Missing field %R", name);
             }
             Py_DECREF(name);
             Py_DECREF(fields);
@@ -412,7 +412,7 @@ extract_namedtuple_dict(PyObject *obj, PyObject **out_dict)
     }
 
     PyObject *fields = PyObject_GetAttr((PyObject *)Py_TYPE(obj),
-                                        dcast_str_nt_fields);
+                                        casting_str_nt_fields);
     if (fields == NULL) {
         if (PyErr_ExceptionMatches(PyExc_AttributeError)) {
             PyErr_Clear();
@@ -457,17 +457,17 @@ extract_namedtuple_dict(PyObject *obj, PyObject **out_dict)
 }
 
 int
-dcast_extract_record_dict(PyObject *obj, DcastRules rules,
-                          DcastError *err, PyObject **out_dict)
+casting_extract_record_dict(PyObject *obj, CastingRules rules,
+                          CastingError *err, PyObject **out_dict)
 {
     *out_dict = NULL;
-    if (dcast_rules_any(rules, DCAST_R_DATACLASS_TO_DICT)) {
+    if (casting_rules_any(rules, CASTING_R_DATACLASS_TO_DICT)) {
         int rc = extract_dataclass_dict(obj, err, out_dict);
         if (rc != 0) {
             return rc;
         }
     }
-    if (dcast_rules_any(rules, DCAST_R_NAMEDTUPLE_TO_DICT)) {
+    if (casting_rules_any(rules, CASTING_R_NAMEDTUPLE_TO_DICT)) {
         int rc = extract_namedtuple_dict(obj, out_dict);
         if (rc != 0) {
             return rc;
@@ -477,36 +477,36 @@ dcast_extract_record_dict(PyObject *obj, DcastRules rules,
 }
 
 PyObject *
-dcast_cast_spec(PyObject *obj, const DcastSpec *spec,
-                    DcastRules rules, DcastError *err)
+casting_cast_spec(PyObject *obj, const CastingSpec *spec,
+                    CastingRules rules, CastingError *err)
 {
     if (Py_EnterRecursiveCall(" while casting obj")) {
         return NULL;
     }
 
-    if (dcast_rules_any(rules, DCAST_R_ENUM_TO_VALUE) &&
+    if (casting_rules_any(rules, CASTING_R_ENUM_TO_VALUE) &&
         spec->kind != SPEC_ANY &&
         spec->kind != SPEC_UNION &&
         spec->kind != SPEC_CONSTRAINED) {
-        int is_enum = dcast_is_stdlib_instance(obj, dcast_str_enum_mod, dcast_str_Enum_cls);
+        int is_enum = casting_is_stdlib_instance(obj, casting_str_enum_mod, casting_str_Enum_cls);
         if (is_enum < 0) {
             Py_LeaveRecursiveCall();
             return NULL;
         }
         if (is_enum) {
-            int exact = dcast_validate_spec(obj, spec, DCAST_RULES_NONE);
+            int exact = casting_validate_spec(obj, spec, CASTING_RULES_NONE);
             if (exact < 0) {
                 Py_LeaveRecursiveCall();
                 return NULL;
             }
             if (!exact) {
-                PyObject *val = PyObject_GetAttr(obj, dcast_str_value);
+                PyObject *val = PyObject_GetAttr(obj, casting_str_value);
                 if (val == NULL) {
                     Py_LeaveRecursiveCall();
                     return NULL;
                 }
-                DcastRules next_rules = dcast_rules_andnot(rules, DCAST_R_ENUM_TO_VALUE);
-                PyObject *res = dcast_cast_spec(val, spec, next_rules, err);
+                CastingRules next_rules = casting_rules_andnot(rules, CASTING_R_ENUM_TO_VALUE);
+                PyObject *res = casting_cast_spec(val, spec, next_rules, err);
                 Py_DECREF(val);
                 Py_LeaveRecursiveCall();
                 return res;
@@ -525,91 +525,91 @@ dcast_cast_spec(PyObject *obj, const DcastSpec *spec,
                 Py_INCREF(Py_None);
                 result = Py_None;
             } else {
-                dcast_err_set_type(err, "None", obj);
+                casting_err_set_type(err, "None", obj);
             }
             break;
         case SPEC_BOOL:
-            result = dcast_cast_bool(obj, rules, err);
+            result = casting_cast_bool(obj, rules, err);
             break;
         case SPEC_INT:
-            result = dcast_cast_int(obj, rules, err);
+            result = casting_cast_int(obj, rules, err);
             break;
         case SPEC_FLOAT:
-            result = dcast_cast_float(obj, rules, err);
+            result = casting_cast_float(obj, rules, err);
             break;
         case SPEC_STR:
-            result = dcast_cast_str(obj, rules, err);
+            result = casting_cast_str(obj, rules, err);
             break;
         case SPEC_BYTES:
-            result = dcast_cast_bytes(obj, rules, err);
+            result = casting_cast_bytes(obj, rules, err);
             break;
         case SPEC_BYTEARRAY:
-            result = dcast_cast_bytearray(obj, rules, err);
+            result = casting_cast_bytearray(obj, rules, err);
             break;
         case SPEC_COMPLEX:
-            result = dcast_cast_complex(obj, rules, err);
+            result = casting_cast_complex(obj, rules, err);
             break;
         case SPEC_LIST:
-            result = dcast_cast_list(obj, spec, rules, err);
+            result = casting_cast_list(obj, spec, rules, err);
             break;
         case SPEC_TUPLE_VAR:
-            result = dcast_cast_tuple_var(obj, spec, rules, err);
+            result = casting_cast_tuple_var(obj, spec, rules, err);
             break;
         case SPEC_TUPLE_FIXED:
-            result = dcast_cast_tuple_fixed(obj, spec, rules, err);
+            result = casting_cast_tuple_fixed(obj, spec, rules, err);
             break;
         case SPEC_SET:
-            result = dcast_cast_set_like(obj, spec->data.set.item, 0, rules, err);
+            result = casting_cast_set_like(obj, spec->data.set.item, 0, rules, err);
             break;
         case SPEC_FROZENSET:
-            result = dcast_cast_set_like(obj, spec->data.frozenset.item, 1, rules, err);
+            result = casting_cast_set_like(obj, spec->data.frozenset.item, 1, rules, err);
             break;
         case SPEC_DICT:
-            result = dcast_cast_dict(obj, spec, rules, err);
+            result = casting_cast_dict(obj, spec, rules, err);
             break;
         case SPEC_UNION:
-            result = dcast_cast_union(obj, spec, rules, err);
+            result = casting_cast_union(obj, spec, rules, err);
             break;
         case SPEC_DATACLASS:
-            result = dcast_cast_dataclass(obj, spec, rules, err);
+            result = casting_cast_dataclass(obj, spec, rules, err);
             break;
         case SPEC_LITERAL:
-            result = dcast_cast_literal(obj, spec, err);
+            result = casting_cast_literal(obj, spec, err);
             break;
         case SPEC_ENUM:
-            result = dcast_cast_enum(obj, spec, rules, err);
+            result = casting_cast_enum(obj, spec, rules, err);
             break;
         case SPEC_TYPEDDICT:
-            result = dcast_cast_typeddict(obj, spec, rules, err);
+            result = casting_cast_typeddict(obj, spec, rules, err);
             break;
         case SPEC_NAMEDTUPLE:
-            result = dcast_cast_namedtuple(obj, spec, rules, err);
+            result = casting_cast_namedtuple(obj, spec, rules, err);
             break;
         case SPEC_DECIMAL:
-            result = dcast_cast_decimal(obj, spec, rules, err);
+            result = casting_cast_decimal(obj, spec, rules, err);
             break;
         case SPEC_UUID:
-            result = dcast_cast_uuid(obj, spec, rules, err);
+            result = casting_cast_uuid(obj, spec, rules, err);
             break;
         case SPEC_PATH:
-            result = dcast_cast_path(obj, spec, rules, err);
+            result = casting_cast_path(obj, spec, rules, err);
             break;
         case SPEC_DATETIME:
-            result = dcast_cast_datetime(obj, spec, rules, err);
+            result = casting_cast_datetime(obj, spec, rules, err);
             break;
         case SPEC_DATE:
-            result = dcast_cast_date(obj, spec, rules, err);
+            result = casting_cast_date(obj, spec, rules, err);
             break;
         case SPEC_TIME:
-            result = dcast_cast_time(obj, spec, rules, err);
+            result = casting_cast_time(obj, spec, rules, err);
             break;
         case SPEC_TIMEDELTA:
-            result = dcast_cast_timedelta(obj, spec, rules, err);
+            result = casting_cast_timedelta(obj, spec, rules, err);
             break;
         case SPEC_CONSTRAINED: {
-            PyObject *val = dcast_cast_spec(obj, spec->data.constrained.inner, rules, err);
+            PyObject *val = casting_cast_spec(obj, spec->data.constrained.inner, rules, err);
             if (val != NULL) {
-                int ok = dcast_check_constraints(val, spec, err);
+                int ok = casting_check_constraints(val, spec, err);
                 if (ok == 1) {
                     result = val;
                 } else {
@@ -626,11 +626,11 @@ dcast_cast_spec(PyObject *obj, const DcastSpec *spec,
 }
 
 PyObject *
-dcast_cast_with_default(PyObject *obj, const DcastSpec *spec,
-                        DcastRules rules, PyObject *default_val)
+casting_cast_with_default(PyObject *obj, const CastingSpec *spec,
+                        CastingRules rules, PyObject *default_val)
 {
     if (default_val != NULL && default_val != Py_None) {
-        int ok = dcast_validate_spec(default_val, spec, DCAST_RULES_NONE);
+        int ok = casting_validate_spec(default_val, spec, CASTING_RULES_NONE);
         if (ok < 0) {
             return NULL;
         }
@@ -654,7 +654,7 @@ dcast_cast_with_default(PyObject *obj, const DcastSpec *spec,
     }
 
     if (default_val != NULL) {
-        PyObject *result = dcast_cast_spec(obj, spec, rules, NULL);
+        PyObject *result = casting_cast_spec(obj, spec, rules, NULL);
         if (result == NULL && !PyErr_Occurred()) {
             Py_INCREF(default_val);
             return default_val;
@@ -662,20 +662,20 @@ dcast_cast_with_default(PyObject *obj, const DcastSpec *spec,
         return result;
     }
 
-    DcastError err;
-    dcast_err_init(&err);
-    PyObject *result = dcast_cast_spec(obj, spec, rules, &err);
+    CastingError err;
+    casting_err_init(&err);
+    PyObject *result = casting_cast_spec(obj, spec, rules, &err);
     if (result == NULL) {
         if (!PyErr_Occurred()) {
-            dcast_err_raise(&err);
+            casting_err_raise(&err);
         }
-        dcast_err_clear(&err);
+        casting_err_clear(&err);
     }
     return result;
 }
 
 PyObject *
-dcast_py_cast(PyObject *self, PyObject *args, PyObject *kwargs)
+casting_py_cast(PyObject *self, PyObject *args, PyObject *kwargs)
 {
     (void)self;
     static char *kwlist[] = {"obj", "typ", "rules", "default", NULL};
@@ -690,19 +690,19 @@ dcast_py_cast(PyObject *self, PyObject *args, PyObject *kwargs)
         return NULL;
     }
 
-    DcastRules rules = DCAST_RULES_BASIC;
+    CastingRules rules = CASTING_RULES_BASIC;
     if (rules_obj != NULL) {
-        if (dcast_parse_rules(rules_obj, &rules) < 0) {
+        if (casting_parse_rules(rules_obj, &rules) < 0) {
             return NULL;
         }
     }
 
-    DcastSpec *spec = dcast_resolve_spec(typ);
+    CastingSpec *spec = casting_resolve_spec(typ);
     if (spec == NULL) {
         return NULL;
     }
 
-    PyObject *result = dcast_cast_with_default(obj, spec, rules, default_val);
+    PyObject *result = casting_cast_with_default(obj, spec, rules, default_val);
     Py_DECREF(spec);
     return result;
 }

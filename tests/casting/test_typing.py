@@ -214,7 +214,7 @@ def test_annotated_and_newtype(assert_aligned):
     assert cast("42", Annotated[InnerAnn, "m2"]) == 42
     assert cast(["1", "2"], list[Annotated[int, "id"]]) == [1, 2]
 
-    # Unhashable metadata bypasses spec cache in dcast_resolve_spec; repeated calls stay valid.
+    # Unhashable metadata bypasses spec cache in casting_resolve_spec; repeated calls stay valid.
     unhashable_ann = Annotated[int, {"min": 0}]
     unhashable_list = list[Annotated[int, ["tag"]]]
     for _ in range(3):
@@ -324,7 +324,7 @@ def test_literal(assert_aligned):
     assert "...]" in msg
     assert long_val not in msg
 
-    # __eq__ exception propagates out of dcast_literal_matches (identity match short-circuits).
+    # __eq__ exception propagates out of casting_literal_matches (identity match short-circuits).
     assert_aligned(BadEq.A, Literal[BadEq.A], Rule.NONE, True)
     with pytest.raises(RuntimeError, match="eq boom"):
         validate(BadEq.B, Literal[BadEq.A])
@@ -421,7 +421,7 @@ def test_enum_mixins_flags_and_fallthrough(assert_aligned):
     assert cast("RED", StrColor, Rule.VALUE_TO_ENUM | Rule.NAME_TO_ENUM) is StrColor.RED
     assert cast("RED", Color, Rule.VALUE_TO_ENUM | Rule.NAME_TO_ENUM) is Color.RED
 
-    # _missing_ raising RuntimeError propagates out of dcast_cast_enum without falling through
+    # _missing_ raising RuntimeError propagates out of casting_cast_enum without falling through
     with pytest.raises(RuntimeError, match="missing boom"):
         validate("OK", BrokenMissingEnum, Rule.VALUE_TO_ENUM | Rule.NAME_TO_ENUM)
     with pytest.raises(RuntimeError, match="missing boom"):

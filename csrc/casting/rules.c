@@ -2,27 +2,27 @@
 
 typedef struct {
     const char *name;
-    DcastRules mask;
-} DcastRuleEntry;
+    CastingRules mask;
+} CastingRuleEntry;
 
-static const DcastRuleEntry g_rule_table[] = {
-#define DCAST_RULE_ENTRY(name) {#name, {DCAST_BIT_LO(DCAST_BIT_##name), DCAST_BIT_HI(DCAST_BIT_##name)}},
-    DCAST_RULE_LIST(DCAST_RULE_ENTRY)
-#undef DCAST_RULE_ENTRY
+static const CastingRuleEntry g_rule_table[] = {
+#define CASTING_RULE_ENTRY(name) {#name, {CASTING_BIT_LO(CASTING_BIT_##name), CASTING_BIT_HI(CASTING_BIT_##name)}},
+    CASTING_RULE_LIST(CASTING_RULE_ENTRY)
+#undef CASTING_RULE_ENTRY
 };
 
-static const DcastRuleEntry g_preset_table[] = {
-    {"NONE", {DCAST_RULES_NONE_LO, DCAST_RULES_NONE_HI}},
-    {"BASIC", {DCAST_RULES_BASIC_LO, DCAST_RULES_BASIC_HI}},
-    {"EXTENDED", {DCAST_RULES_EXTENDED_LO, DCAST_RULES_EXTENDED_HI}},
-    {"UNSAFE", {DCAST_RULES_UNSAFE_LO, DCAST_RULES_UNSAFE_HI}},
-    {"ALL", {DCAST_RULES_ALL_LO, DCAST_RULES_ALL_HI}},
+static const CastingRuleEntry g_preset_table[] = {
+    {"NONE", {CASTING_RULES_NONE_LO, CASTING_RULES_NONE_HI}},
+    {"BASIC", {CASTING_RULES_BASIC_LO, CASTING_RULES_BASIC_HI}},
+    {"EXTENDED", {CASTING_RULES_EXTENDED_LO, CASTING_RULES_EXTENDED_HI}},
+    {"UNSAFE", {CASTING_RULES_UNSAFE_LO, CASTING_RULES_UNSAFE_HI}},
+    {"ALL", {CASTING_RULES_ALL_LO, CASTING_RULES_ALL_HI}},
 };
 
 static PyObject *g_rule_type = NULL;
 
 static PyObject *
-rules_to_pylong(DcastRules rules)
+rules_to_pylong(CastingRules rules)
 {
     if (rules.hi == 0ULL) {
         return PyLong_FromUnsignedLongLong(rules.lo);
@@ -57,7 +57,7 @@ rules_to_pylong(DcastRules rules)
 }
 
 static int
-pylong_to_rules(PyObject *obj, DcastRules *out)
+pylong_to_rules(PyObject *obj, CastingRules *out)
 {
     unsigned long long lo = PyLong_AsUnsignedLongLong(obj);
     if (lo != (unsigned long long)-1 || !PyErr_Occurred()) {
@@ -124,7 +124,7 @@ pylong_to_rules(PyObject *obj, DcastRules *out)
 }
 
 static int
-parse_single_rule_int(PyObject *obj, DcastRules *out)
+parse_single_rule_int(PyObject *obj, CastingRules *out)
 {
     if (obj == Py_True || obj == Py_False) {
         PyErr_SetString(PyExc_TypeError,
@@ -143,11 +143,11 @@ parse_single_rule_int(PyObject *obj, DcastRules *out)
         }
         return -1;
     }
-    DcastRules val = DCAST_RULES_NONE;
+    CastingRules val = CASTING_RULES_NONE;
     if (pylong_to_rules(obj, &val) < 0) {
         return -1;
     }
-    if (!dcast_rules_is_none(dcast_rules_andnot(val, DCAST_RULES_VALID))) {
+    if (!casting_rules_is_none(casting_rules_andnot(val, CASTING_RULES_VALID))) {
         if (val.hi != 0ULL) {
             PyErr_Format(PyExc_ValueError,
                          "Unknown rule bit(s) in mask: 0x%llx%016llx",
@@ -165,7 +165,7 @@ parse_single_rule_int(PyObject *obj, DcastRules *out)
 }
 
 int
-dcast_parse_rules(PyObject *obj, DcastRules *out)
+casting_parse_rules(PyObject *obj, CastingRules *out)
 {
     if (obj == Py_True || obj == Py_False) {
         PyErr_SetString(PyExc_TypeError,
@@ -191,17 +191,17 @@ dcast_parse_rules(PyObject *obj, DcastRules *out)
         return -1;
     }
 
-    DcastRules combined = DCAST_RULES_NONE;
+    CastingRules combined = CASTING_RULES_NONE;
     PyObject *item = NULL;
     while ((item = PyIter_Next(iter)) != NULL) {
-        DcastRules flag = DCAST_RULES_NONE;
+        CastingRules flag = CASTING_RULES_NONE;
         int rc = parse_single_rule_int(item, &flag);
         Py_DECREF(item);
         if (rc < 0) {
             Py_DECREF(iter);
             return -1;
         }
-        combined = dcast_rules_or(combined, flag);
+        combined = casting_rules_or(combined, flag);
     }
     Py_DECREF(iter);
     if (PyErr_Occurred()) {
@@ -213,7 +213,7 @@ dcast_parse_rules(PyObject *obj, DcastRules *out)
 }
 
 PyObject *
-dcast_rules_to_py(DcastRules rules)
+casting_rules_to_py(CastingRules rules)
 {
     PyObject *raw = rules_to_pylong(rules);
     if (raw == NULL) {
@@ -228,11 +228,11 @@ dcast_rules_to_py(DcastRules rules)
 }
 
 PyObject *
-dcast_rules_to_names(DcastRules rules)
+casting_rules_to_names(CastingRules rules)
 {
     Py_ssize_t count = 0;
-    for (Py_ssize_t i = 0; i < DCAST_RULE_COUNT; i++) {
-        if (dcast_rules_any(rules, g_rule_table[i].mask)) {
+    for (Py_ssize_t i = 0; i < CASTING_RULE_COUNT; i++) {
+        if (casting_rules_any(rules, g_rule_table[i].mask)) {
             count++;
         }
     }
@@ -243,8 +243,8 @@ dcast_rules_to_names(DcastRules rules)
     }
 
     Py_ssize_t idx = 0;
-    for (Py_ssize_t i = 0; i < DCAST_RULE_COUNT; i++) {
-        if (dcast_rules_any(rules, g_rule_table[i].mask)) {
+    for (Py_ssize_t i = 0; i < CASTING_RULE_COUNT; i++) {
+        if (casting_rules_any(rules, g_rule_table[i].mask)) {
             PyObject *name = PyUnicode_FromString(g_rule_table[i].name);
             if (name == NULL) {
                 Py_DECREF(tuple);
@@ -257,11 +257,11 @@ dcast_rules_to_names(DcastRules rules)
 }
 
 PyObject *
-dcast_rules_format_repr(DcastRules rules)
+casting_rules_format_repr(CastingRules rules)
 {
     Py_ssize_t num_presets = (Py_ssize_t)(sizeof(g_preset_table) / sizeof(g_preset_table[0]));
     for (Py_ssize_t i = 0; i < num_presets; i++) {
-        if (dcast_rules_eq(rules, g_preset_table[i].mask)) {
+        if (casting_rules_eq(rules, g_preset_table[i].mask)) {
             return PyUnicode_FromFormat("Rule.%s", g_preset_table[i].name);
         }
     }
@@ -272,17 +272,17 @@ dcast_rules_format_repr(DcastRules rules)
     }
 
     /* Greedily factor out additive presets (largest first) before individual bits. */
-    static const DcastRuleEntry decompose_presets[] = {
-        {"ALL", {DCAST_RULES_ALL_LO, DCAST_RULES_ALL_HI}},
-        {"EXTENDED", {DCAST_RULES_EXTENDED_LO, DCAST_RULES_EXTENDED_HI}},
-        {"BASIC", {DCAST_RULES_BASIC_LO, DCAST_RULES_BASIC_HI}},
-        {"UNSAFE", {DCAST_RULES_UNSAFE_LO, DCAST_RULES_UNSAFE_HI}},
+    static const CastingRuleEntry decompose_presets[] = {
+        {"ALL", {CASTING_RULES_ALL_LO, CASTING_RULES_ALL_HI}},
+        {"EXTENDED", {CASTING_RULES_EXTENDED_LO, CASTING_RULES_EXTENDED_HI}},
+        {"BASIC", {CASTING_RULES_BASIC_LO, CASTING_RULES_BASIC_HI}},
+        {"UNSAFE", {CASTING_RULES_UNSAFE_LO, CASTING_RULES_UNSAFE_HI}},
     };
-    DcastRules remaining = rules;
+    CastingRules remaining = rules;
     Py_ssize_t num_decomp = (Py_ssize_t)(sizeof(decompose_presets) / sizeof(decompose_presets[0]));
     for (Py_ssize_t i = 0; i < num_decomp; i++) {
-        DcastRules mask = decompose_presets[i].mask;
-        if (dcast_rules_has_all(remaining, mask)) {
+        CastingRules mask = decompose_presets[i].mask;
+        if (casting_rules_has_all(remaining, mask)) {
             PyObject *part = PyUnicode_FromFormat("Rule.%s", decompose_presets[i].name);
             if (part == NULL) {
                 Py_DECREF(parts);
@@ -294,12 +294,12 @@ dcast_rules_format_repr(DcastRules rules)
                 return NULL;
             }
             Py_DECREF(part);
-            remaining = dcast_rules_andnot(remaining, mask);
+            remaining = casting_rules_andnot(remaining, mask);
         }
     }
 
-    for (Py_ssize_t i = 0; i < DCAST_RULE_COUNT; i++) {
-        if (dcast_rules_any(remaining, g_rule_table[i].mask)) {
+    for (Py_ssize_t i = 0; i < CASTING_RULE_COUNT; i++) {
+        if (casting_rules_any(remaining, g_rule_table[i].mask)) {
             PyObject *part = PyUnicode_FromFormat("Rule.%s", g_rule_table[i].name);
             if (part == NULL) {
                 Py_DECREF(parts);
@@ -326,7 +326,7 @@ dcast_rules_format_repr(DcastRules rules)
 }
 
 PyObject *
-dcast_py_set_rule_type(PyObject *self, PyObject *arg)
+casting_py_set_rule_type(PyObject *self, PyObject *arg)
 {
     (void)self;
     if (!PyCallable_Check(arg)) {
@@ -340,14 +340,14 @@ dcast_py_set_rule_type(PyObject *self, PyObject *arg)
 }
 
 int
-dcast_rules_init(PyObject *module)
+casting_rules_init(PyObject *module)
 {
     PyObject *defs = PyDict_New();
     if (defs == NULL) {
         return -1;
     }
 
-    for (Py_ssize_t i = 0; i < DCAST_RULE_COUNT; i++) {
+    for (Py_ssize_t i = 0; i < CASTING_RULE_COUNT; i++) {
         PyObject *val = rules_to_pylong(g_rule_table[i].mask);
         if (val == NULL) {
             Py_DECREF(defs);

@@ -3,12 +3,12 @@
 #include <stdarg.h>
 #include <string.h>
 
-#define DCAST_OBJ_REPR_MAX 80
-#define DCAST_KEY_REPR_MAX 40
-#define DCAST_SPEC_FORMAT_MAX_DEPTH 4
+#define CASTING_OBJ_REPR_MAX 80
+#define CASTING_KEY_REPR_MAX 40
+#define CASTING_SPEC_FORMAT_MAX_DEPTH 4
 
 void
-dcast_err_clear(DcastError *err)
+casting_err_clear(CastingError *err)
 {
     if (err == NULL) {
         return;
@@ -24,7 +24,7 @@ dcast_err_clear(DcastError *err)
     }
     err->steps = err->inline_steps;
     err->depth = 0;
-    err->capacity = DCAST_ERROR_INLINE_CAP;
+    err->capacity = CASTING_ERROR_INLINE_CAP;
     err->expected = NULL;
     err->failed = 0;
 }
@@ -65,9 +65,9 @@ format_obj_repr(PyObject *obj, Py_ssize_t max_len)
 }
 
 static PyObject *
-format_spec_name(const DcastSpec *spec, int depth)
+format_spec_name(const CastingSpec *spec, int depth)
 {
-    if (depth > DCAST_SPEC_FORMAT_MAX_DEPTH) {
+    if (depth > CASTING_SPEC_FORMAT_MAX_DEPTH) {
         return PyUnicode_FromString("...");
     }
 
@@ -229,7 +229,7 @@ format_spec_name(const DcastSpec *spec, int depth)
             }
             for (Py_ssize_t i = 0; i < count; i++) {
                 PyObject *p = format_obj_repr(
-                    spec->data.literal.values[i], DCAST_KEY_REPR_MAX);
+                    spec->data.literal.values[i], CASTING_KEY_REPR_MAX);
                 if (p == NULL) {
                     Py_DECREF(parts);
                     return NULL;
@@ -296,7 +296,7 @@ format_spec_name(const DcastSpec *spec, int depth)
 }
 
 void
-dcast_err_set_type(DcastError *err, const char *expected, PyObject *obj)
+casting_err_set_type(CastingError *err, const char *expected, PyObject *obj)
 {
     if (err == NULL) {
         return;
@@ -311,7 +311,7 @@ dcast_err_set_type(DcastError *err, const char *expected, PyObject *obj)
 }
 
 void
-dcast_err_set_spec(DcastError *err, const DcastSpec *spec, PyObject *obj)
+casting_err_set_spec(CastingError *err, const CastingSpec *spec, PyObject *obj)
 {
     if (err == NULL) {
         return;
@@ -335,7 +335,7 @@ dcast_err_set_spec(DcastError *err, const DcastSpec *spec, PyObject *obj)
 }
 
 void
-dcast_err_set_msg(DcastError *err, const char *fmt, ...)
+casting_err_set_msg(CastingError *err, const char *fmt, ...)
 {
     if (err == NULL) {
         return;
@@ -358,24 +358,24 @@ dcast_err_set_msg(DcastError *err, const char *fmt, ...)
 }
 
 static void
-push_step(DcastError *err, DcastPathKind kind, Py_ssize_t index, PyObject *obj)
+push_step(CastingError *err, CastingPathKind kind, Py_ssize_t index, PyObject *obj)
 {
     if (err == NULL || !err->failed) {
         return;
     }
     if (err->depth == err->capacity) {
         Py_ssize_t new_cap = err->capacity * 2;
-        DcastPathStep *new_steps = NULL;
+        CastingPathStep *new_steps = NULL;
         if (err->steps == err->inline_steps) {
-            new_steps = PyMem_Malloc((size_t)new_cap * sizeof(DcastPathStep));
+            new_steps = PyMem_Malloc((size_t)new_cap * sizeof(CastingPathStep));
             if (new_steps == NULL) {
                 return;
             }
             memcpy(new_steps, err->inline_steps,
-                   (size_t)err->depth * sizeof(DcastPathStep));
+                   (size_t)err->depth * sizeof(CastingPathStep));
         } else {
             new_steps = PyMem_Realloc(
-                err->steps, (size_t)new_cap * sizeof(DcastPathStep));
+                err->steps, (size_t)new_cap * sizeof(CastingPathStep));
             if (new_steps == NULL) {
                 return;
             }
@@ -391,37 +391,37 @@ push_step(DcastError *err, DcastPathKind kind, Py_ssize_t index, PyObject *obj)
 }
 
 void
-dcast_err_push_index(DcastError *err, Py_ssize_t index)
+casting_err_push_index(CastingError *err, Py_ssize_t index)
 {
-    push_step(err, DCAST_PATH_INDEX, index, NULL);
+    push_step(err, CASTING_PATH_INDEX, index, NULL);
 }
 
 void
-dcast_err_push_key(DcastError *err, PyObject *key)
+casting_err_push_key(CastingError *err, PyObject *key)
 {
-    push_step(err, DCAST_PATH_KEY, 0, key);
+    push_step(err, CASTING_PATH_KEY, 0, key);
 }
 
 void
-dcast_err_push_dict_key(DcastError *err, PyObject *key)
+casting_err_push_dict_key(CastingError *err, PyObject *key)
 {
-    push_step(err, DCAST_PATH_DICT_KEY, 0, key);
+    push_step(err, CASTING_PATH_DICT_KEY, 0, key);
 }
 
 void
-dcast_err_push_field(DcastError *err, PyObject *field_name)
+casting_err_push_field(CastingError *err, PyObject *field_name)
 {
-    push_step(err, DCAST_PATH_FIELD, 0, field_name);
+    push_step(err, CASTING_PATH_FIELD, 0, field_name);
 }
 
 void
-dcast_err_push_set_item(DcastError *err)
+casting_err_push_set_item(CastingError *err)
 {
-    push_step(err, DCAST_PATH_SET_ITEM, 0, NULL);
+    push_step(err, CASTING_PATH_SET_ITEM, 0, NULL);
 }
 
 static PyObject *
-format_path(const DcastError *err)
+format_path(const CastingError *err)
 {
     if (err->depth == 0) {
         return NULL;
@@ -431,36 +431,36 @@ format_path(const DcastError *err)
         return NULL;
     }
     for (Py_ssize_t i = 0; i < err->depth; i++) {
-        const DcastPathStep *step = &err->steps[err->depth - 1 - i];
+        const CastingPathStep *step = &err->steps[err->depth - 1 - i];
         PyObject *seg = NULL;
         switch (step->kind) {
-            case DCAST_PATH_INDEX:
+            case CASTING_PATH_INDEX:
                 seg = PyUnicode_FromFormat("[%zd]", step->index);
                 break;
-            case DCAST_PATH_KEY: {
-                PyObject *k = format_obj_repr(step->obj, DCAST_KEY_REPR_MAX);
+            case CASTING_PATH_KEY: {
+                PyObject *k = format_obj_repr(step->obj, CASTING_KEY_REPR_MAX);
                 if (k != NULL) {
                     seg = PyUnicode_FromFormat("[%U]", k);
                     Py_DECREF(k);
                 }
                 break;
             }
-            case DCAST_PATH_DICT_KEY: {
-                PyObject *k = format_obj_repr(step->obj, DCAST_KEY_REPR_MAX);
+            case CASTING_PATH_DICT_KEY: {
+                PyObject *k = format_obj_repr(step->obj, CASTING_KEY_REPR_MAX);
                 if (k != NULL) {
                     seg = PyUnicode_FromFormat("[key %U]", k);
                     Py_DECREF(k);
                 }
                 break;
             }
-            case DCAST_PATH_FIELD:
+            case CASTING_PATH_FIELD:
                 if (i == 0) {
                     seg = PyUnicode_FromFormat("%U", step->obj);
                 } else {
                     seg = PyUnicode_FromFormat(".%U", step->obj);
                 }
                 break;
-            case DCAST_PATH_SET_ITEM:
+            case CASTING_PATH_SET_ITEM:
                 seg = PyUnicode_FromString("<item>");
                 break;
         }
@@ -483,7 +483,7 @@ format_path(const DcastError *err)
 }
 
 static PyObject *
-format_detail(const DcastError *err)
+format_detail(const CastingError *err)
 {
     if (err->message != NULL) {
         Py_INCREF(err->message);
@@ -520,7 +520,7 @@ format_detail(const DcastError *err)
         }
     }
 
-    PyObject *obj_repr = format_obj_repr(err->obj, DCAST_OBJ_REPR_MAX);
+    PyObject *obj_repr = format_obj_repr(err->obj, CASTING_OBJ_REPR_MAX);
     if (obj_repr == NULL) {
         PyErr_Clear();
         PyObject *res = PyUnicode_FromFormat("Expected %U, got %U", expected, type_name);
@@ -538,22 +538,22 @@ format_detail(const DcastError *err)
 }
 
 void
-dcast_err_raise(DcastError *err)
+casting_err_raise(CastingError *err)
 {
     if (err == NULL || !err->failed) {
-        PyErr_SetString(DcastValidationError, "Validation failed");
+        PyErr_SetString(CastingValidationError, "Validation failed");
         return;
     }
 
     PyObject *detail = format_detail(err);
     if (detail == NULL) {
         PyErr_Clear();
-        PyErr_SetString(DcastValidationError, "Validation failed");
+        PyErr_SetString(CastingValidationError, "Validation failed");
         return;
     }
 
     if (err->depth == 0) {
-        PyErr_SetObject(DcastValidationError, detail);
+        PyErr_SetObject(CastingValidationError, detail);
         Py_DECREF(detail);
         return;
     }
@@ -561,7 +561,7 @@ dcast_err_raise(DcastError *err)
     PyObject *path = format_path(err);
     if (path == NULL) {
         PyErr_Clear();
-        PyErr_SetObject(DcastValidationError, detail);
+        PyErr_SetObject(CastingValidationError, detail);
         Py_DECREF(detail);
         return;
     }
@@ -571,10 +571,10 @@ dcast_err_raise(DcastError *err)
     Py_DECREF(detail);
     if (full == NULL) {
         PyErr_Clear();
-        PyErr_SetString(DcastValidationError, "Validation failed");
+        PyErr_SetString(CastingValidationError, "Validation failed");
         return;
     }
 
-    PyErr_SetObject(DcastValidationError, full);
+    PyErr_SetObject(CastingValidationError, full);
     Py_DECREF(full);
 }

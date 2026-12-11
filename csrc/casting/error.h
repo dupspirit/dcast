@@ -1,26 +1,26 @@
 /* Unwind-only validation error and path tracking. */
-#ifndef DCAST_ERROR_H
-#define DCAST_ERROR_H
+#ifndef CASTING_ERROR_H
+#define CASTING_ERROR_H
 
 #include <Python.h>
 
 #include "spec.h"
 
-#define DCAST_ERROR_INLINE_CAP 16
+#define CASTING_ERROR_INLINE_CAP 16
 
 typedef enum {
-    DCAST_PATH_INDEX,
-    DCAST_PATH_KEY,
-    DCAST_PATH_DICT_KEY,
-    DCAST_PATH_FIELD,
-    DCAST_PATH_SET_ITEM,
-} DcastPathKind;
+    CASTING_PATH_INDEX,
+    CASTING_PATH_KEY,
+    CASTING_PATH_DICT_KEY,
+    CASTING_PATH_FIELD,
+    CASTING_PATH_SET_ITEM,
+} CastingPathKind;
 
 typedef struct {
-    DcastPathKind kind;
+    CastingPathKind kind;
     Py_ssize_t index;
     PyObject *obj;
-} DcastPathStep;
+} CastingPathStep;
 
 typedef struct {
     int failed;
@@ -29,14 +29,14 @@ typedef struct {
     PyObject *message;
     PyObject *obj;
 
-    DcastPathStep inline_steps[DCAST_ERROR_INLINE_CAP];
-    DcastPathStep *steps;
+    CastingPathStep inline_steps[CASTING_ERROR_INLINE_CAP];
+    CastingPathStep *steps;
     Py_ssize_t depth;
     Py_ssize_t capacity;
-} DcastError;
+} CastingError;
 
 static inline void
-dcast_err_init(DcastError *err)
+casting_err_init(CastingError *err)
 {
     err->failed = 0;
     err->expected = NULL;
@@ -45,24 +45,24 @@ dcast_err_init(DcastError *err)
     err->obj = NULL;
     err->steps = err->inline_steps;
     err->depth = 0;
-    err->capacity = DCAST_ERROR_INLINE_CAP;
+    err->capacity = CASTING_ERROR_INLINE_CAP;
 }
 
-void dcast_err_clear(DcastError *err);
+void casting_err_clear(CastingError *err);
 
 /* Leaf error recorders (no-op when err == NULL). */
-void dcast_err_set_type(DcastError *err, const char *expected, PyObject *obj);
-void dcast_err_set_spec(DcastError *err, const DcastSpec *spec, PyObject *obj);
-void dcast_err_set_msg(DcastError *err, const char *fmt, ...);
+void casting_err_set_type(CastingError *err, const char *expected, PyObject *obj);
+void casting_err_set_spec(CastingError *err, const CastingSpec *spec, PyObject *obj);
+void casting_err_set_msg(CastingError *err, const char *fmt, ...);
 
 /* Unwind path step pushers (no-op when err == NULL or !err->failed). */
-void dcast_err_push_index(DcastError *err, Py_ssize_t index);
-void dcast_err_push_key(DcastError *err, PyObject *key);
-void dcast_err_push_dict_key(DcastError *err, PyObject *key);
-void dcast_err_push_field(DcastError *err, PyObject *field_name);
-void dcast_err_push_set_item(DcastError *err);
+void casting_err_push_index(CastingError *err, Py_ssize_t index);
+void casting_err_push_key(CastingError *err, PyObject *key);
+void casting_err_push_dict_key(CastingError *err, PyObject *key);
+void casting_err_push_field(CastingError *err, PyObject *field_name);
+void casting_err_push_set_item(CastingError *err);
 
-/* Format and set DcastValidationError from err. */
-void dcast_err_raise(DcastError *err);
+/* Format and set CastingValidationError from err. */
+void casting_err_raise(CastingError *err);
 
-#endif /* DCAST_ERROR_H */
+#endif /* CASTING_ERROR_H */

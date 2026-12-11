@@ -3,15 +3,15 @@
 #include "cast.h"
 #include "constraints.h"
 
-static int validate_strict(PyObject *obj, const DcastSpec *spec);
+static int validate_strict(PyObject *obj, const CastingSpec *spec);
 
 static int
-validate_list(PyObject *obj, const DcastSpec *spec)
+validate_list(PyObject *obj, const CastingSpec *spec)
 {
     if (!PyList_Check(obj)) {
         return 0;
     }
-    const DcastSpec *item_spec = spec->data.list.item;
+    const CastingSpec *item_spec = spec->data.list.item;
     if (item_spec->kind == SPEC_ANY) {
         return 1;
     }
@@ -32,12 +32,12 @@ validate_list(PyObject *obj, const DcastSpec *spec)
 }
 
 static int
-validate_tuple_var(PyObject *obj, const DcastSpec *spec)
+validate_tuple_var(PyObject *obj, const CastingSpec *spec)
 {
     if (!PyTuple_Check(obj)) {
         return 0;
     }
-    const DcastSpec *item_spec = spec->data.tuple_var.item;
+    const CastingSpec *item_spec = spec->data.tuple_var.item;
     if (item_spec->kind == SPEC_ANY) {
         return 1;
     }
@@ -56,7 +56,7 @@ validate_tuple_var(PyObject *obj, const DcastSpec *spec)
 }
 
 static int
-validate_tuple_fixed(PyObject *obj, const DcastSpec *spec)
+validate_tuple_fixed(PyObject *obj, const CastingSpec *spec)
 {
     if (!PyTuple_Check(obj)) {
         return 0;
@@ -65,7 +65,7 @@ validate_tuple_fixed(PyObject *obj, const DcastSpec *spec)
     if (PyTuple_Size(obj) != count) {
         return 0;
     }
-    DcastSpec **items = spec->data.tuple_fixed.items;
+    CastingSpec **items = spec->data.tuple_fixed.items;
     for (Py_ssize_t i = 0; i < count; i++) {
         PyObject *item = PyTuple_GetItem(obj, i);
         if (item == NULL) {
@@ -80,7 +80,7 @@ validate_tuple_fixed(PyObject *obj, const DcastSpec *spec)
 }
 
 static int
-validate_set_like(PyObject *obj, const DcastSpec *item_spec, int is_frozen)
+validate_set_like(PyObject *obj, const CastingSpec *item_spec, int is_frozen)
 {
     int exact = is_frozen ? PyFrozenSet_Check(obj) : PySet_Check(obj);
     if (!exact) {
@@ -111,13 +111,13 @@ validate_set_like(PyObject *obj, const DcastSpec *item_spec, int is_frozen)
 }
 
 static int
-validate_dict(PyObject *obj, const DcastSpec *spec)
+validate_dict(PyObject *obj, const CastingSpec *spec)
 {
     if (!PyDict_Check(obj)) {
         return 0;
     }
-    const DcastSpec *key_spec = spec->data.dict.key;
-    const DcastSpec *val_spec = spec->data.dict.value;
+    const CastingSpec *key_spec = spec->data.dict.key;
+    const CastingSpec *val_spec = spec->data.dict.value;
     if (key_spec->kind == SPEC_ANY && val_spec->kind == SPEC_ANY) {
         return 1;
     }
@@ -142,10 +142,10 @@ validate_dict(PyObject *obj, const DcastSpec *spec)
 }
 
 static int
-validate_union(PyObject *obj, const DcastSpec *spec)
+validate_union(PyObject *obj, const CastingSpec *spec)
 {
     Py_ssize_t count = spec->data.union_.count;
-    DcastSpec **items = spec->data.union_.items;
+    CastingSpec **items = spec->data.union_.items;
     for (Py_ssize_t i = 0; i < count; i++) {
         int ok = validate_strict(obj, items[i]);
         if (ok != 0) {
@@ -156,10 +156,10 @@ validate_union(PyObject *obj, const DcastSpec *spec)
 }
 
 static int
-validate_dataclass(PyObject *obj, const DcastSpec *spec)
+validate_dataclass(PyObject *obj, const CastingSpec *spec)
 {
     PyObject *cls = spec->data.dataclass.cls;
-    const DcastField *fields = spec->data.dataclass.fields;
+    const CastingField *fields = spec->data.dataclass.fields;
     Py_ssize_t count = spec->data.dataclass.count;
 
     int is_inst = PyObject_IsInstance(obj, cls);
@@ -189,7 +189,7 @@ validate_dataclass(PyObject *obj, const DcastSpec *spec)
 }
 
 int
-dcast_literal_matches(PyObject *obj, const DcastSpec *spec)
+casting_literal_matches(PyObject *obj, const CastingSpec *spec)
 {
     Py_ssize_t count = spec->data.literal.count;
     PyObject **values = spec->data.literal.values;
@@ -210,12 +210,12 @@ dcast_literal_matches(PyObject *obj, const DcastSpec *spec)
 }
 
 static int
-validate_typeddict(PyObject *obj, const DcastSpec *spec)
+validate_typeddict(PyObject *obj, const CastingSpec *spec)
 {
     if (!PyDict_Check(obj)) {
         return 0;
     }
-    const DcastTypedDictField *fields = spec->data.typeddict.fields;
+    const CastingTypedDictField *fields = spec->data.typeddict.fields;
     Py_ssize_t count = spec->data.typeddict.count;
 
     /* First precedence: reject unexpected keys in strict mode (IGNORE_EXTRA_KEYS off). */
@@ -264,10 +264,10 @@ validate_typeddict(PyObject *obj, const DcastSpec *spec)
 }
 
 static int
-validate_namedtuple(PyObject *obj, const DcastSpec *spec)
+validate_namedtuple(PyObject *obj, const CastingSpec *spec)
 {
     PyObject *cls = spec->data.namedtuple.cls;
-    const DcastField *fields = spec->data.namedtuple.fields;
+    const CastingField *fields = spec->data.namedtuple.fields;
     Py_ssize_t count = spec->data.namedtuple.count;
 
     int is_inst = PyObject_IsInstance(obj, cls);
@@ -291,7 +291,7 @@ validate_namedtuple(PyObject *obj, const DcastSpec *spec)
 }
 
 static int
-validate_strict(PyObject *obj, const DcastSpec *spec)
+validate_strict(PyObject *obj, const CastingSpec *spec)
 {
     if (Py_EnterRecursiveCall(" while validating obj")) {
         return -1;
@@ -306,10 +306,10 @@ validate_strict(PyObject *obj, const DcastSpec *spec)
             result = (obj == Py_None);
             break;
         case SPEC_BOOL:
-            result = dcast_is_bool(obj);
+            result = casting_is_bool(obj);
             break;
         case SPEC_INT:
-            result = PyLong_Check(obj) && !dcast_is_bool(obj);
+            result = PyLong_Check(obj) && !casting_is_bool(obj);
             break;
         case SPEC_FLOAT:
             result = PyFloat_Check(obj);
@@ -351,7 +351,7 @@ validate_strict(PyObject *obj, const DcastSpec *spec)
             result = validate_dataclass(obj, spec);
             break;
         case SPEC_LITERAL:
-            result = dcast_literal_matches(obj, spec);
+            result = casting_literal_matches(obj, spec);
             break;
         case SPEC_ENUM:
             result = PyObject_IsInstance(obj, spec->data.enum_.cls);
@@ -385,7 +385,7 @@ validate_strict(PyObject *obj, const DcastSpec *spec)
             if (inner_ok <= 0) {
                 result = inner_ok;
             } else {
-                result = dcast_check_constraints(obj, spec, NULL);
+                result = casting_check_constraints(obj, spec, NULL);
             }
             break;
         }
@@ -396,13 +396,13 @@ validate_strict(PyObject *obj, const DcastSpec *spec)
 }
 
 int
-dcast_validate_spec(PyObject *obj, const DcastSpec *spec, DcastRules rules)
+casting_validate_spec(PyObject *obj, const CastingSpec *spec, CastingRules rules)
 {
-    if (dcast_rules_is_none(rules)) {
+    if (casting_rules_is_none(rules)) {
         return validate_strict(obj, spec);
     }
 
-    PyObject *casted = dcast_cast_spec(obj, spec, rules, NULL);
+    PyObject *casted = casting_cast_spec(obj, spec, rules, NULL);
     if (casted != NULL) {
         Py_DECREF(casted);
         return 1;
@@ -414,7 +414,7 @@ dcast_validate_spec(PyObject *obj, const DcastSpec *spec, DcastRules rules)
 }
 
 PyObject *
-dcast_py_validate(PyObject *self, PyObject *args, PyObject *kwargs)
+casting_py_validate(PyObject *self, PyObject *args, PyObject *kwargs)
 {
     (void)self;
     static char *kwlist[] = {"obj", "typ", "rules", NULL};
@@ -427,19 +427,19 @@ dcast_py_validate(PyObject *self, PyObject *args, PyObject *kwargs)
         return NULL;
     }
 
-    DcastRules rules = DCAST_RULES_NONE;
+    CastingRules rules = CASTING_RULES_NONE;
     if (rules_obj != NULL) {
-        if (dcast_parse_rules(rules_obj, &rules) < 0) {
+        if (casting_parse_rules(rules_obj, &rules) < 0) {
             return NULL;
         }
     }
 
-    DcastSpec *spec = dcast_resolve_spec(typ);
+    CastingSpec *spec = casting_resolve_spec(typ);
     if (spec == NULL) {
         return NULL;
     }
 
-    int ok = dcast_validate_spec(obj, spec, rules);
+    int ok = casting_validate_spec(obj, spec, rules);
     Py_DECREF(spec);
     if (ok < 0) {
         return NULL;

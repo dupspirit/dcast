@@ -445,7 +445,7 @@ def test_error_spec_names_and_paths():
         with pytest.raises(ValidationError, match=rf"^Expected {re.escape(label)}, got "):
             cast(sentinel, typ)
 
-    # Spec nesting depth > DCAST_SPEC_FORMAT_MAX_DEPTH (4) truncates inner type to '...'
+    # Spec nesting depth > CASTING_SPEC_FORMAT_MAX_DEPTH (4) truncates inner type to '...'
     deep_union = list[list[list[list[int]]]] | None
     with pytest.raises(
         ValidationError,
@@ -479,7 +479,7 @@ def test_error_spec_names_and_paths():
     ):
         cast({"ab": 1}, dict[list[str], int], Rule.STR_TO_LIST)
 
-    # Long key repr truncation (> DCAST_KEY_REPR_MAX = 40)
+    # Long key repr truncation (> CASTING_KEY_REPR_MAX = 40)
     long_key = "k" * 60
     with pytest.raises(ValidationError) as exc_info:
         cast({long_key: "bad"}, dict[str, int])
